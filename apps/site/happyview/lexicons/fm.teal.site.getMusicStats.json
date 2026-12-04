@@ -1,0 +1,78 @@
+{
+  "lexicon": 1,
+  "id": "fm.teal.site.getMusicStats",
+  "description": "Who listens to an artist, or to one of their tracks or albums, and to what of theirs. Names match in any case.",
+  "defs": {
+    "main": {
+      "type": "query",
+      "parameters": {
+        "type": "params",
+        "required": ["artist"],
+        "properties": {
+          "artist": { "type": "string" },
+          "track": { "type": "string" },
+          "release": { "type": "string" },
+          "period": {
+            "type": "string",
+            "knownValues": ["day", "week", "month", "year", "all"],
+            "default": "all"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 10
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "period",
+            "totalPlays",
+            "plays",
+            "listenerCount",
+            "listeners",
+            "tracks",
+            "releases"
+          ],
+          "properties": {
+            "period": { "type": "string" },
+            "artist": {
+              "type": "string",
+              "description": "The artist's name as it's usually written. Absent when nobody has played this."
+            },
+            "trackName": { "type": "string" },
+            "releaseName": {
+              "type": "string",
+              "description": "The album, or the album a track is usually played from."
+            },
+            "releaseMbId": { "type": "string" },
+            "totalPlays": {
+              "type": "integer",
+              "description": "All-time plays, whatever the period."
+            },
+            "plays": { "type": "integer" },
+            "listenerCount": { "type": "integer" },
+            "listeners": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "fm.teal.site.defs#listener" }
+            },
+            "tracks": {
+              "type": "array",
+              "description": "Top tracks; empty for a track.",
+              "items": { "type": "ref", "ref": "fm.teal.site.defs#track" }
+            },
+            "releases": {
+              "type": "array",
+              "description": "Top albums; empty for a track or an album.",
+              "items": { "type": "ref", "ref": "fm.teal.site.defs#release" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

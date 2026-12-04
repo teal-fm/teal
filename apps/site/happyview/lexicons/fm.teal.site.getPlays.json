@@ -1,7 +1,7 @@
 {
   "lexicon": 1,
   "id": "fm.teal.site.getPlays",
-  "description": "Recent plays, newest first: one account's when did is set, everyone's otherwise.",
+  "description": "Recent plays, newest first: one account's when did is set, everyone's otherwise, optionally of one artist, track or album.",
   "defs": {
     "main": {
       "type": "query",
@@ -9,6 +9,15 @@
         "type": "params",
         "properties": {
           "did": { "type": "string", "format": "did" },
+          "artist": { "type": "string" },
+          "track": {
+            "type": "string",
+            "description": "One of the artist's tracks. Ignored without artist."
+          },
+          "release": {
+            "type": "string",
+            "description": "One of the artist's albums. Ignored without artist."
+          },
           "limit": {
             "type": "integer",
             "minimum": 1,

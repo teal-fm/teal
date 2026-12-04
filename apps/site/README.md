@@ -39,7 +39,7 @@ the PDS reads `/oauth-client-metadata.json`.
 `happyview/` holds everything HappyView needs:
 
 - `lexicons/`: both play collections (`fm.teal.feed.play` and the older
-  `fm.teal.alpha.feed.play`) plus the site's three queries.
+  `fm.teal.alpha.feed.play`) plus the site's queries.
 - `scripts/play.lua`: a record script on both play collections. It copies each
   play into a narrow `teal_plays` table: one row per play (the stable copy wins
   over an alpha twin), with a normalized UTC `played_at`. HappyView stores
@@ -53,7 +53,8 @@ the PDS reads `/oauth-client-metadata.json`.
   prepends it to each script, since the sandbox has no `require`.
 
 The scripts create their tables and indexes the first time they need them, so
-there's no SQL to run by hand.
+there's no SQL to run by hand. The exception is an index added once `teal_plays`
+exists: create it yourself, with `CREATE INDEX CONCURRENTLY` in production.
 
 ### Local
 
@@ -111,6 +112,10 @@ changes how it fills `teal_plays`, backfill again to rebuild existing rows.
   or all time), the latest listens, and then the old landing page.
 - `/profile/$handle`: someone's listen counts, top artists, tracks and albums
   for a period, and their listens, paged.
+- `/artist/$artist`, `/track/$artist/$track`, `/album/$artist/$album`: who
+  listens to it most, its top tracks and albums, and its latest listens. Music
+  is found by name, in any case, and a play counts towards its first artist
+  only. Names in every list link here.
 - `/listens`: everyone's listens, newest first, paged.
 - `/listen/$actor/$rkey`: one listen, by the listener's handle or DID and the
   play's record key, so anything can link to a listen. It reads the record from

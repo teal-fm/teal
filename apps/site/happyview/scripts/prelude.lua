@@ -22,6 +22,7 @@ local SCHEMA = {
   "CREATE INDEX IF NOT EXISTS teal_plays_played ON teal_plays (played_at DESC, rkey DESC)",
   "CREATE INDEX IF NOT EXISTS teal_plays_did_played ON teal_plays (did, played_at DESC, rkey DESC)",
   "CREATE INDEX IF NOT EXISTS teal_plays_uri ON teal_plays (uri)",
+  "CREATE INDEX IF NOT EXISTS teal_plays_artist ON teal_plays (lower(artist), played_at DESC, rkey DESC)",
   -- Leaderboards, recomputed once they go stale.
   [[CREATE TABLE IF NOT EXISTS teal_site_cache (
     key TEXT PRIMARY KEY,
@@ -84,6 +85,19 @@ end
 local function str(value)
   if type(value) == "string" and value ~= "" then return value end
   return nil
+end
+
+-- Limits plays to an artist, or to one of their tracks or albums. Names match
+-- in any case, since clients disagree on it ("Charli xcx", "Charli XCX").
+-- A play counts towards its first artist only, as on the leaderboards.
+local function music_filter(query, bind)
+  local artist = str(query.artist)
+  if not artist then return "" end
+  local sql = " AND lower(p.artist) = lower(" .. bind(artist) .. ")"
+  local track, release = str(query.track), str(query.release)
+  if track then sql = sql .. " AND lower(p.track) = lower(" .. bind(track) .. ")" end
+  if release then sql = sql .. " AND lower(p.release_name) = lower(" .. bind(release) .. ")" end
+  return sql
 end
 
 local function artists_of(record)

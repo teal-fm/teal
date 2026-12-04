@@ -1,0 +1,97 @@
+import type { ReactNode } from "react";
+
+import type { MusicPageData } from "~/lib/api";
+import { plural } from "~/lib/format";
+import { PERIOD_LABELS, type Period } from "~/lib/types";
+import { Card } from "./Card";
+import { Cover } from "./Cover";
+import { Header } from "./Header";
+import { PeriodTabs } from "./PeriodTabs";
+import { PlayList } from "./PlayList";
+import { ListenerRanking, TrackRanking } from "./Rankings";
+
+const MUSIC_PERIODS: Period[] = ["week", "month", "year", "all"];
+
+/** An artist, track or album: who listens to it most, and who just did. */
+export function MusicPage({
+  data: { music, stats, plays, profiles },
+  title,
+  children,
+}: {
+  data: MusicPageData;
+  title: string;
+  /** Under the title, such as who a track is by. */
+  children?: ReactNode;
+}) {
+  const { period } = stats;
+  const isTrack = music.track !== undefined;
+  const isArtist = !isTrack && music.release === undefined;
+
+  return (
+    <>
+      <Header />
+      <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
+        <div className="mb-8 flex items-center gap-4 sm:gap-6">
+          <Cover
+            key={stats.releaseMbId}
+            releaseMbId={stats.releaseMbId}
+            size={112}
+          />
+          <div className="min-w-0">
+            <h1 className="font-display break-words text-3xl font-medium sm:text-4xl">
+              {title}
+            </h1>
+            {children}
+          </div>
+        </div>
+
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <p className="text-neutral-600 dark:text-teal-100/60">
+            {plural(stats.plays, "listen")} from{" "}
+            {plural(stats.listenerCount, "person", "people")}{" "}
+            {period === "all" ? "so far" : PERIOD_LABELS[period].toLowerCase()}
+          </p>
+          <PeriodTabs value={period} periods={MUSIC_PERIODS} />
+        </div>
+
+        <div
+          className={`grid items-start gap-4 md:grid-cols-2 ${isArtist || isTrack ? "lg:grid-cols-3" : ""}`}
+        >
+          <Card title="Top listeners">
+            <ListenerRanking listeners={stats.listeners} profiles={profiles} />
+          </Card>
+          {!isTrack && (
+            <Card title="Top tracks">
+              <TrackRanking tracks={stats.tracks} hideArtist />
+            </Card>
+          )}
+          {isArtist && (
+            <Card title="Top albums">
+              <TrackRanking tracks={stats.releases} hideArtist />
+            </Card>
+          )}
+          <div
+            className={
+              isTrack
+                ? "min-w-0 lg:col-span-2"
+                : "min-w-0 md:col-span-2 lg:col-span-full"
+            }
+          >
+            <Card title="Recent listens">
+              <PlayList initial={plays} filter={music} showPeople />
+            </Card>
+          </div>
+        </div>
+      </main>
+    </>
+  );
+}
+
+/** Shared by the three routes: ?period=, all time unless it says otherwise. */
+export function musicSearch(search: Record<string, unknown>): {
+  period?: Period;
+} {
+  const period = MUSIC_PERIODS.find((known) => known === search.period);
+
+  return period && period !== "all" ? { period } : {};
+}

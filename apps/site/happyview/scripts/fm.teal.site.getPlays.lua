@@ -9,6 +9,7 @@ function handle()
   if actor then
     sql = sql .. " AND p.did = " .. bind(actor)
   end
+  sql = sql .. music_filter(params, bind)
 
   local cursor = str(params.cursor)
   if cursor then

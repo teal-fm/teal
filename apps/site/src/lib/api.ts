@@ -10,6 +10,8 @@ import { getNowPlaying } from "./server/status";
 import type {
   ActorStats,
   Leaderboard,
+  Music,
+  MusicStats,
   Period,
   PlaysPage,
   Profile,
@@ -25,14 +27,19 @@ export interface PlaysWithProfiles extends PlaysPage {
   profiles: Profiles;
 }
 
+/** Whose plays, and of what; everyone's plays of everything when empty. */
+export interface PlaysFilter extends Partial<Music> {
+  did?: string;
+}
+
 async function playsPage(
-  did: string | undefined,
+  { did, artist, track, release }: PlaysFilter,
   cursor: string | undefined,
   limit: number,
 ) {
   const page = await happyview<PlaysPage>(
     "fm.teal.site.getPlays",
-    { did, cursor, limit },
+    { did, artist, track, release, cursor, limit },
     cursor ? 0 : 15,
   );
   const plays = list(page.plays).map((play) => ({
@@ -58,7 +65,7 @@ export const getHome = createServerFn({ method: "GET" })
           { period: data.period, limit: 10 },
           60,
         ),
-        playsPage(undefined, undefined, 8),
+        playsPage({}, undefined, 8),
       ]);
       // A stale board still renders; HappyView rebuilds it after this response.
       if (board.stale) {
@@ -91,8 +98,8 @@ export const getHome = createServerFn({ method: "GET" })
   });
 
 export const getPlays = createServerFn({ method: "GET" })
-  .validator((data: { did?: string; cursor?: string }) => data)
-  .handler(({ data }) => playsPage(data.did, data.cursor, 30));
+  .validator((data: PlaysFilter & { cursor?: string }) => data)
+  .handler(({ data }) => playsPage(data, data.cursor, 30));
 
 /**
  * Where the browser signs in: HappyView's public URL and the key of its public
@@ -128,7 +135,7 @@ export const getProfilePage = createServerFn({ method: "GET" })
         { did: doc.did, period: data.period },
         60,
       ),
-      playsPage(doc.did, undefined, 30),
+      playsPage({ did: doc.did }, undefined, 30),
       getNowPlaying(doc.did),
     ]);
     const profile: Profile = {
@@ -145,6 +152,33 @@ export const getProfilePage = createServerFn({ method: "GET" })
 
     return { profile, stats, plays, nowPlaying: nowPlaying ?? null };
   });
+
+/** An artist, track or album page: its leaderboards and latest listens. */
+export const getMusicPage = createServerFn({ method: "GET" })
+  .validator((data: { music: Music; period: Period }) => data)
+  .handler(async ({ data: { music, period } }) => {
+    const [raw, plays] = await Promise.all([
+      happyview<MusicStats>(
+        "fm.teal.site.getMusicStats",
+        { ...music, period },
+        60,
+      ),
+      playsPage(music, undefined, 30),
+    ]);
+    if (!raw.totalPlays) throw notFound();
+
+    const stats: MusicStats = {
+      ...raw,
+      listeners: list(raw.listeners),
+      tracks: list(raw.tracks),
+      releases: list(raw.releases),
+    };
+    const profiles = await getProfiles(stats.listeners.map(({ did }) => did));
+
+    return { music, stats, plays, profiles };
+  });
+
+export type MusicPageData = Awaited<ReturnType<typeof getMusicPage>>;
 
 /** Both play collections; an account that moved off alpha often has the same rkey in each. */
 const PLAY_COLLECTIONS = ["fm.teal.feed.play", "fm.teal.alpha.feed.play"];

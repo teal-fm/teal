@@ -88,7 +88,7 @@ function ProfilePage() {
 
         <div className="mt-4">
           <Card title="Listens">
-            <PlayList initial={plays} did={profile.did} />
+            <PlayList initial={plays} filter={{ did: profile.did }} />
           </Card>
         </div>
       </main>
