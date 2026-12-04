@@ -6,6 +6,7 @@ import { Avatar } from "~/components/Avatar";
 import { Card } from "~/components/Card";
 import { Cover } from "~/components/Cover";
 import { Header } from "~/components/Header";
+import { AlbumLink, ArtistNames, TrackLink } from "~/components/MusicLinks";
 import { PlayEditor } from "~/components/PlayEditor";
 import { getListen } from "~/lib/api";
 import { useOwns } from "~/lib/auth";
@@ -240,14 +241,14 @@ function ListenPage() {
           />
           <div className="min-w-0">
             <h1 className="font-display break-words text-3xl font-medium sm:text-4xl">
-              {play.trackName}
+              <TrackLink artist={play.artists[0]} track={play.trackName} />
             </h1>
             <p className="mt-1 break-words text-lg">
-              {play.artists.join(", ") || "Unknown artist"}
+              <ArtistNames artists={play.artists} />
             </p>
             {play.releaseName && (
               <p className="break-words text-neutral-600 dark:text-teal-100/60">
-                {play.releaseName}
+                <AlbumLink artist={play.artists[0]} album={play.releaseName} />
               </p>
             )}
             <div className="mt-4 flex flex-wrap gap-2 empty:hidden">

@@ -6,6 +6,7 @@ import type { ArtistStat, Profiles, ReleaseStat, TrackStat } from "~/lib/types";
 import { Avatar } from "./Avatar";
 import { Empty } from "./Card";
 import { Cover } from "./Cover";
+import { AlbumLink, ArtistLink, TrackLink } from "./MusicLinks";
 
 function Row({
   rank,
@@ -90,7 +91,9 @@ export function ArtistRanking({ artists }: { artists: ArtistStat[] }) {
             .filter(Boolean)
             .join(", ")}
         >
-          <span className="truncate font-medium">{artist.name}</span>
+          <span className="truncate font-medium">
+            <ArtistLink artist={artist.name} />
+          </span>
         </Row>
       ))}
     </List>
@@ -99,8 +102,11 @@ export function ArtistRanking({ artists }: { artists: ArtistStat[] }) {
 
 export function TrackRanking({
   tracks,
+  hideArtist,
 }: {
   tracks: (TrackStat | ReleaseStat)[];
+  /** For lists where every row is by the same artist. */
+  hideArtist?: boolean;
 }) {
   return (
     <List empty="Nothing here yet.">
@@ -116,10 +122,16 @@ export function TrackRanking({
           >
             <Cover releaseMbId={item.releaseMbId} size={36} />
             <span className="min-w-0">
-              <span className="block truncate font-medium">{name}</span>
-              {item.artist && (
+              <span className="block truncate font-medium">
+                {"trackName" in item ? (
+                  <TrackLink artist={item.artist} track={item.trackName} />
+                ) : (
+                  <AlbumLink artist={item.artist} album={item.releaseName} />
+                )}
+              </span>
+              {item.artist && !hideArtist && (
                 <span className="block truncate text-sm text-neutral-600 dark:text-teal-100/60">
-                  {item.artist}
+                  <ArtistLink artist={item.artist} />
                 </span>
               )}
             </span>

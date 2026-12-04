@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Pencil } from "lucide-react";
 
-import { getPlays, type PlaysWithProfiles } from "~/lib/api";
+import { getPlays, type PlaysFilter, type PlaysWithProfiles } from "~/lib/api";
 import { useOwns } from "~/lib/auth";
 import { displayName, profilePath, timeAgo } from "~/lib/format";
 import { parseAtUri } from "~/lib/records";
@@ -10,6 +10,7 @@ import type { Play, Profiles } from "~/lib/types";
 import { Avatar } from "./Avatar";
 import { Empty } from "./Card";
 import { Cover } from "./Cover";
+import { AlbumLink, ArtistNames, TrackLink } from "./MusicLinks";
 import { PlayEditor } from "./PlayEditor";
 
 /** Where a play's own page lives: /listen/{did}/{rkey}. */
@@ -68,30 +69,23 @@ export function PlayRow({
   onChange?: (play: Play | null) => void;
 }) {
   const profile = profiles?.[play.did];
-  const byline = [play.artists.join(", "), play.releaseName]
-    .filter(Boolean)
-    .join(" · ");
+  const artist = play.artists[0];
 
   return (
     <li className={`flex items-center gap-3 py-2 ${className}`}>
       <Cover key={play.releaseMbId} releaseMbId={play.releaseMbId} />
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">
-          {play.originUrl ? (
-            <a
-              href={play.originUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="hover:underline"
-            >
-              {play.trackName}
-            </a>
-          ) : (
-            play.trackName
-          )}
+          <TrackLink artist={artist} track={play.trackName} />
         </p>
         <p className="truncate text-sm text-neutral-600 dark:text-teal-100/60">
-          {byline || "Unknown artist"}
+          <ArtistNames artists={play.artists} />
+          {play.releaseName && (
+            <>
+              {" · "}
+              <AlbumLink artist={artist} album={play.releaseName} />
+            </>
+          )}
         </p>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1 text-right">
@@ -122,14 +116,14 @@ export function PlayRow({
   );
 }
 
-/** Plays with a "Load more" that pages through the rest; `did` limits them to one person. */
+/** Plays with a "Load more" that pages through the rest; `filter` is what `initial` was loaded with. */
 export function PlayList({
   initial,
-  did,
+  filter,
   showPeople,
 }: {
   initial: PlaysWithProfiles;
-  did?: string;
+  filter?: PlaysFilter;
   showPeople?: boolean;
 }) {
   const [pages, setPages] = useState([initial]);
@@ -153,7 +147,9 @@ export function PlayList({
     setLoading(true);
     setError(false);
     try {
-      const page = await getPlays({ data: { did, cursor: last.cursor } });
+      const page = await getPlays({
+        data: { ...filter, cursor: last.cursor },
+      });
       setPages((current) => [...current, page]);
     } catch {
       setError(true);

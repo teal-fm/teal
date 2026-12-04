@@ -76,6 +76,29 @@ export interface ActorStats {
   releases: ReleaseStat[];
 }
 
+/** An artist, or one of their tracks or albums, by name. */
+export interface Music {
+  artist: string;
+  track?: string;
+  release?: string;
+}
+
+export interface MusicStats {
+  period: Period;
+  /** Names as they're usually written; absent when nobody has played this. */
+  artist?: string;
+  trackName?: string;
+  /** The album, or the one a track is usually played from. */
+  releaseName?: string;
+  releaseMbId?: string;
+  totalPlays: number;
+  plays: number;
+  listenerCount: number;
+  listeners: { did: string; plays: number }[];
+  tracks: TrackStat[];
+  releases: ReleaseStat[];
+}
+
 export interface PlaysPage {
   plays: Play[];
   cursor?: string;

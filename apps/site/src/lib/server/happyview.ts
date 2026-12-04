@@ -2,6 +2,16 @@ import { cached } from "./cache";
 
 type Params = Record<string, string | number | undefined>;
 
+function queryString(params: Params) {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== "") search.set(key, String(value));
+  }
+
+  // HappyView reads "+" literally rather than as a space.
+  return search.toString().replaceAll("+", "%20");
+}
+
 /**
  * Calls one of the site's HappyView queries. The site is a confidential API
  * client, so the key and secret stay on the server.
@@ -11,10 +21,7 @@ export function happyview<T>(
   params: Params,
   ttl = 0,
 ): Promise<T> {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== "") search.set(key, String(value));
-  }
+  const search = queryString(params);
   const load = () => request<T>(`/xrpc/${nsid}?${search}`);
 
   return ttl > 0 ? cached(`hv:${nsid}?${search}`, ttl, load) : load();
@@ -47,10 +54,7 @@ async function request<T>(path: string): Promise<T> {
  * should wait on, such as rebuilding a stale leaderboard. Failures are logged.
  */
 export function happyviewInBackground(nsid: string, params: Params) {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== "") search.set(key, String(value));
-  }
+  const search = queryString(params);
   const work = request(`/xrpc/${nsid}?${search}`).catch((error: unknown) =>
     console.error(`background ${nsid}`, error),
   );
