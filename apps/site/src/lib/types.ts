@@ -76,6 +76,26 @@ export interface ActorStats {
   releases: ReleaseStat[];
 }
 
+/** An artist someone is the all-time #1 listener of. */
+export interface TopListenerArtist {
+  name: string;
+  /** Their listens of this artist. */
+  plays: number;
+  listeners: number;
+  totalPlays: number;
+}
+
+export interface TopListenerArtists {
+  did: string;
+  /** How many artists in all, however many came back. */
+  count: number;
+  /** Most listeners first. */
+  artists: TopListenerArtist[];
+  computedAt?: string;
+  /** Older than an hour; a rebuild follows in the background. */
+  stale?: boolean;
+}
+
 /** An artist, or one of their tracks or albums, by name. */
 export interface Music {
   artist: string;

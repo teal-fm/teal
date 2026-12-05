@@ -7,6 +7,7 @@ import { NowPlaying } from "~/components/NowPlaying";
 import { PeriodTabs } from "~/components/PeriodTabs";
 import { PlayList } from "~/components/PlayList";
 import { ArtistRanking, TrackRanking } from "~/components/Rankings";
+import { TopListenerBadges } from "~/components/TopListenerBadges";
 import { getProfilePage } from "~/lib/api";
 import { displayName, plural } from "~/lib/format";
 import { PERIOD_LABELS, periodOf, type Period } from "~/lib/types";
@@ -33,7 +34,8 @@ export const Route = createFileRoute("/profile/$handle")({
 });
 
 function ProfilePage() {
-  const { profile, stats, plays, nowPlaying } = Route.useLoaderData();
+  const { profile, stats, plays, nowPlaying, topListener } =
+    Route.useLoaderData();
   const { period } = Route.useLoaderDeps();
   const name = displayName(profile, profile.did);
 
@@ -41,7 +43,9 @@ function ProfilePage() {
     <>
       <Header />
       <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
-        <div className="mb-8 flex items-center gap-4 sm:gap-6">
+        <div
+          className={`flex items-center gap-4 sm:gap-6 ${topListener?.count ? "mb-4" : "mb-8"}`}
+        >
           <Avatar profile={profile} size={88} />
           <div className="min-w-0">
             <h1 className="font-display truncate text-3xl font-medium sm:text-4xl">
@@ -65,6 +69,14 @@ function ProfilePage() {
             />
           </div>
         </div>
+
+        {topListener && (
+          <TopListenerBadges
+            key={profile.did}
+            did={profile.did}
+            initial={topListener}
+          />
+        )}
 
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <p className="text-neutral-600 dark:text-teal-100/60">

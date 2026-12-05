@@ -23,8 +23,10 @@ function handle()
 
     local totals = db.raw("SELECT count(*) AS plays, count(DISTINCT p.did) AS listeners" .. plays, args)[1] or {}
 
+    -- Ties go to whoever listened first, as for top-listener badges.
     local listeners = db.raw(
-      "SELECT p.did, count(*) AS plays" .. plays .. " GROUP BY p.did ORDER BY plays DESC, p.did" .. top,
+      "SELECT p.did, count(*) AS plays" .. plays
+        .. " GROUP BY p.did ORDER BY plays DESC, min(p.played_at), p.did" .. top,
       args
     )
 

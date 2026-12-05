@@ -29,6 +29,16 @@ local SCHEMA = {
     value TEXT NOT NULL,
     computed_at BIGINT NOT NULL
   )]],
+  -- Each artist's all-time #1 listener, rebuilt by getTopListenerArtists.
+  [[CREATE TABLE IF NOT EXISTS teal_top_listeners (
+    artist_key TEXT PRIMARY KEY,
+    artist TEXT NOT NULL,
+    did TEXT NOT NULL,
+    plays INTEGER NOT NULL,
+    listeners INTEGER NOT NULL,
+    total_plays INTEGER NOT NULL
+  )]],
+  "CREATE INDEX IF NOT EXISTS teal_top_listeners_did ON teal_top_listeners (did, listeners DESC, total_plays DESC)",
 }
 
 -- Runs fn, creating the site's tables first if fn failed for want of them.
@@ -41,6 +51,27 @@ local function with_schema(fn)
     pcall(db.raw, statement)
   end
   return fn()
+end
+
+-- Work that's too slow to do while someone waits (leaderboards, top
+-- listeners) is rebuilt by one request at a time. claim(key) is true when this
+-- request takes key's rebuild lock; a rebuild that dies frees it after
+-- LOCK_SECONDS.
+local LOCK_SECONDS = 300
+
+local function claim(key)
+  local now_s = os.time()
+  return db.raw(
+    [[INSERT INTO teal_site_cache (key, value, computed_at) VALUES ($1, '', $2)
+      ON CONFLICT (key) DO UPDATE SET computed_at = EXCLUDED.computed_at
+      WHERE teal_site_cache.computed_at < $3
+      RETURNING key]],
+    { "lock:" .. key, now_s, now_s - LOCK_SECONDS }
+  )[1] ~= nil
+end
+
+local function release(key)
+  db.raw("DELETE FROM teal_site_cache WHERE key = $1", { "lock:" .. key })
 end
 
 local PERIODS = { day = 86400, week = 604800, month = 2592000, year = 31536000 }
