@@ -16,6 +16,7 @@ import type {
   PlaysPage,
   Profile,
   Profiles,
+  TopListenerArtists,
 } from "./types";
 
 /** Lua can't tell an empty array from an empty object, so empty lists may arrive as {}. */
@@ -122,22 +123,65 @@ export const getProfilesFor = createServerFn({ method: "GET" })
   }))
   .handler(({ data }) => getProfiles(data.dids));
 
+/**
+ * The artists someone is the #1 listener of. The badges are a garnish, so
+ * when HappyView can't say, the profile shows none rather than failing.
+ */
+async function topListenerArtists(
+  did: string,
+  limit: number,
+): Promise<TopListenerArtists | undefined> {
+  try {
+    const result = await happyview<TopListenerArtists>(
+      "fm.teal.site.getTopListenerArtists",
+      { did, limit },
+      60,
+    );
+    // A stale table still answers; HappyView rebuilds it after this response.
+    if (result.stale) {
+      happyviewInBackground("fm.teal.site.getTopListenerArtists", {
+        did,
+        limit: 1,
+        refresh: "true",
+      });
+    }
+
+    return { ...result, artists: list(result.artists) };
+  } catch (error) {
+    console.error("top listener artists unavailable", error);
+
+    return undefined;
+  }
+}
+
+/** Every artist someone is the #1 listener of, for "View all". */
+export const getTopListenerArtists = createServerFn({ method: "GET" })
+  .validator((data: { did: string }) => {
+    if (typeof data?.did !== "string" || !data.did.startsWith("did:"))
+      throw new Error("did is required");
+
+    return { did: data.did };
+  })
+  .handler(({ data }) => topListenerArtists(data.did, 1000));
+
 export const getProfilePage = createServerFn({ method: "GET" })
   .validator((data: { actor: string; period: Period }) => data)
   .handler(async ({ data }) => {
     const doc = await resolveActor(data.actor);
     if (!doc) throw notFound();
 
-    const [profiles, rawStats, plays, nowPlaying] = await Promise.all([
-      getProfiles([doc.did]),
-      happyview<ActorStats>(
-        "fm.teal.site.getActorStats",
-        { did: doc.did, period: data.period },
-        60,
-      ),
-      playsPage({ did: doc.did }, undefined, 30),
-      getNowPlaying(doc.did),
-    ]);
+    const [profiles, rawStats, plays, nowPlaying, topListener] =
+      await Promise.all([
+        getProfiles([doc.did]),
+        happyview<ActorStats>(
+          "fm.teal.site.getActorStats",
+          { did: doc.did, period: data.period },
+          60,
+        ),
+        playsPage({ did: doc.did }, undefined, 30),
+        getNowPlaying(doc.did),
+        topListenerArtists(doc.did, 3),
+      ]);
     const profile: Profile = {
       ...profiles[doc.did],
       did: doc.did,
@@ -150,7 +194,13 @@ export const getProfilePage = createServerFn({ method: "GET" })
       releases: list(rawStats.releases),
     };
 
-    return { profile, stats, plays, nowPlaying: nowPlaying ?? null };
+    return {
+      profile,
+      stats,
+      plays,
+      nowPlaying: nowPlaying ?? null,
+      topListener: topListener ?? null,
+    };
   });
 
 /** An artist, track or album page: its leaderboards and latest listens. */

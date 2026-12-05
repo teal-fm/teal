@@ -46,7 +46,9 @@ the PDS reads `/oauth-client-metadata.json`.
   records as JSON text, which is far too slow to aggregate directly.
 - `scripts/fm.teal.site.*.lua`: the query handlers, plain SQL over `teal_plays`.
   Leaderboards are cached in `teal_site_cache` for 2 to 60 minutes, depending
-  on the period.
+  on the period. `fm.teal.site.getTopListenerArtists` keeps every artist's #1
+  listener in `teal_top_listeners`, rebuilt from all plays at most hourly in
+  the same way.
 - `scripts/fm.teal.site.updatePlay.lua`, `scripts/fm.teal.site.deletePlay.lua`:
   the procedures behind editing and deleting your own listens.
 - `scripts/prelude.lua`: helpers shared by all of the above. `sync.ts`
@@ -111,7 +113,11 @@ changes how it fills `teal_plays`, backfill again to rebuild existing rows.
 - `/`: the logo, handle search, the leaderboard (today, this week, this month
   or all time), the latest listens, and then the old landing page.
 - `/profile/$handle`: someone's listen counts, top artists, tracks and albums
-  for a period, and their listens, paged.
+  for a period, and their listens, paged. Above them, a badge for each artist
+  they're the all-time #1 listener of: the three with the most listeners,
+  then the rest behind "View all", with a tally first past ten. Only artists
+  with at least three listeners count, and a tie goes to whoever listened
+  first (as in the artist page's top listeners).
 - `/artist/$artist`, `/track/$artist/$track`, `/album/$artist/$album`: who
   listens to it most, its top tracks and albums, and its latest listens. Music
   is found by name, in any case, and a play counts towards its first artist

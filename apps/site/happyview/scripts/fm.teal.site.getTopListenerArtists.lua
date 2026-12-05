@@ -1,0 +1,116 @@
+-- The artists an account is the all-time #1 listener of, most popular first.
+--
+-- Finding every artist's #1 listener scans every play, so it's done for all
+-- artists at once into teal_top_listeners and served from there, however old,
+-- marked `stale` past MAX_AGE. A stale answer prompts the site to call again
+-- with refresh=true in the background, and that call rebuilds the table, as
+-- for the leaderboards.
+local MAX_AGE = 3600
+local KEY = "top-listeners"
+
+-- Being the only one, or one of two, to play an artist isn't much of a
+-- distinction, so smaller audiences don't count.
+local MIN_LISTENERS = 3
+
+-- One statement, so readers never see the table half rebuilt. Names group in
+-- any case, as on artist pages, and show as most plays write them. Ties go to
+-- whoever listened first.
+local function rebuild()
+  db.raw([[
+    WITH spelled AS (
+      SELECT p.artist, p.did, count(*) AS plays, min(p.played_at) AS first
+      FROM teal_plays p
+      WHERE p.artist IS NOT NULL AND p.played_at <= $1
+      GROUP BY p.artist, p.did
+    ), per AS (
+      SELECT lower(artist) AS key, did, sum(plays) AS plays, min(first) AS first
+      FROM spelled GROUP BY 1, 2
+    ), ranked AS (
+      SELECT key, did, plays,
+        row_number() OVER (PARTITION BY key ORDER BY plays DESC, first, did) AS rank,
+        count(*) OVER (PARTITION BY key) AS listeners,
+        sum(plays) OVER (PARTITION BY key) AS total
+      FROM per
+    ), names AS (
+      SELECT DISTINCT ON (key) key, artist
+      FROM (SELECT lower(artist) AS key, artist, sum(plays) AS plays FROM spelled GROUP BY 1, 2) s
+      ORDER BY key, plays DESC, artist
+    ), fresh AS (
+      SELECT r.key, n.artist, r.did, r.plays::integer AS plays,
+        r.listeners::integer AS listeners, r.total::integer AS total
+      FROM ranked r JOIN names n USING (key)
+      WHERE r.rank = 1 AND r.listeners >= $2
+    ), gone AS (
+      DELETE FROM teal_top_listeners t
+      WHERE NOT EXISTS (SELECT 1 FROM fresh f WHERE f.key = t.artist_key)
+    )
+    INSERT INTO teal_top_listeners (artist_key, artist, did, plays, listeners, total_plays)
+    SELECT key, artist, did, plays, listeners, total FROM fresh
+    ON CONFLICT (artist_key) DO UPDATE SET
+      artist = EXCLUDED.artist, did = EXCLUDED.did, plays = EXCLUDED.plays,
+      listeners = EXCLUDED.listeners, total_plays = EXCLUDED.total_plays
+    WHERE (teal_top_listeners.artist, teal_top_listeners.did, teal_top_listeners.plays,
+        teal_top_listeners.listeners, teal_top_listeners.total_plays)
+      IS DISTINCT FROM (EXCLUDED.artist, EXCLUDED.did, EXCLUDED.plays,
+        EXCLUDED.listeners, EXCLUDED.total_plays)
+  ]], { iso(os.time() + 600), MIN_LISTENERS })
+
+  db.raw(
+    [[INSERT INTO teal_site_cache (key, value, computed_at) VALUES ($1, $2, $3)
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, computed_at = EXCLUDED.computed_at]],
+    { KEY, now(), os.time() }
+  )
+end
+
+-- Rebuilds unless another request already is; false when it didn't.
+local function try_rebuild()
+  if not claim(KEY) then return false end
+  local ok, err = pcall(rebuild)
+  release(KEY)
+  if not ok then error(err, 0) end
+  return true
+end
+
+function handle()
+  local actor = str(params.did)
+  if not actor then
+    return { error = "InvalidRequest", message = "did is required" }
+  end
+  local limit = clamp(params.limit, 1, 1000, 3)
+  local refresh = params.refresh == true or params.refresh == "true" or params.refresh == "1"
+
+  return with_schema(function()
+    local built = db.raw(
+      "SELECT value, computed_at FROM teal_site_cache WHERE key = $1",
+      { KEY }
+    )[1]
+    local stale = built == nil
+      or (tonumber(built.computed_at) or 0) < os.time() - MAX_AGE
+
+    -- Only a table that was never built is built while someone waits.
+    if (built == nil or (stale and refresh)) and try_rebuild() then
+      stale = false
+      built = db.raw("SELECT value FROM teal_site_cache WHERE key = $1", { KEY })[1]
+    end
+
+    local total = db.raw(
+      "SELECT count(*) AS n FROM teal_top_listeners WHERE did = $1",
+      { actor }
+    )[1]
+    local artists = db.raw(
+      [[SELECT artist AS name, plays, listeners, total_plays AS "totalPlays"
+        FROM teal_top_listeners WHERE did = $1
+        ORDER BY listeners DESC, total_plays DESC, artist
+        LIMIT ]] .. limit,
+      { actor }
+    )
+
+    return {
+      did = actor,
+      count = total and total.n or 0,
+      artists = artists,
+      computedAt = built and str(built.value) or nil,
+      stale = stale,
+    }
+  end)
+end

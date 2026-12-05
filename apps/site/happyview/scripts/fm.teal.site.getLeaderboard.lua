@@ -5,9 +5,6 @@
 -- Only a board that was never built is computed while someone waits.
 local MAX_AGE = { day = 120, week = 300, month = 3600, year = 3600, all = 3600 }
 
--- One rebuild per board at a time; a rebuild that dies frees it after this.
-local LOCK_SECONDS = 300
-
 local function compute(period, limit)
   local args, bind = new_params()
   local plays = " FROM teal_plays p WHERE true" .. period_filter(period, bind)
@@ -50,22 +47,6 @@ local function save(key, result)
       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, computed_at = EXCLUDED.computed_at]],
     { key, json.encode(result), os.time() }
   )
-end
-
--- True when this request takes the board's rebuild lock.
-local function claim(key)
-  local now_s = os.time()
-  return db.raw(
-    [[INSERT INTO teal_site_cache (key, value, computed_at) VALUES ($1, '', $2)
-      ON CONFLICT (key) DO UPDATE SET computed_at = EXCLUDED.computed_at
-      WHERE teal_site_cache.computed_at < $3
-      RETURNING key]],
-    { "lock:" .. key, now_s, now_s - LOCK_SECONDS }
-  )[1] ~= nil
-end
-
-local function release(key)
-  db.raw("DELETE FROM teal_site_cache WHERE key = $1", { "lock:" .. key })
 end
 
 function handle()

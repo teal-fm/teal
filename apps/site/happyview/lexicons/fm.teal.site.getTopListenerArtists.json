@@ -1,0 +1,60 @@
+{
+  "lexicon": 1,
+  "id": "fm.teal.site.getTopListenerArtists",
+  "description": "The artists an account is the all-time #1 listener of, most listeners first. Only artists with at least three listeners count; a tie goes to whoever listened first.",
+  "defs": {
+    "main": {
+      "type": "query",
+      "parameters": {
+        "type": "params",
+        "required": ["did"],
+        "properties": {
+          "did": { "type": "string", "format": "did" },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 3
+          },
+          "refresh": {
+            "type": "boolean",
+            "description": "Rebuild the table first if it's stale. The site sets this in the background after a stale answer."
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["did", "count", "artists"],
+          "properties": {
+            "did": { "type": "string", "format": "did" },
+            "count": {
+              "type": "integer",
+              "description": "How many artists, whatever the limit."
+            },
+            "artists": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "#topListenerArtist" }
+            },
+            "computedAt": { "type": "string", "format": "datetime" },
+            "stale": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "topListenerArtist": {
+      "type": "object",
+      "required": ["name", "plays", "listeners", "totalPlays"],
+      "properties": {
+        "name": { "type": "string" },
+        "plays": {
+          "type": "integer",
+          "description": "This account's listens of the artist."
+        },
+        "listeners": { "type": "integer" },
+        "totalPlays": { "type": "integer" }
+      }
+    }
+  }
+}
