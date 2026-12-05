@@ -1,0 +1,10 @@
+# Tracks, albums and single listens multiply into far more pages than are worth
+# crawling, and every one is a fresh database query. Artists, profiles and the
+# home page stay open.
+User-agent: *
+Disallow: /track/
+Disallow: /album/
+Disallow: /listen/
+Disallow: /oauth/
+Disallow: /_serverFn/
+Disallow: /*?
