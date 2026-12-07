@@ -3,7 +3,9 @@
 -- marked `stale` past MAX_AGE. A stale answer prompts the site to call again
 -- with refresh=true in the background, and that call rebuilds the board.
 -- Only a board that was never built is computed while someone waits.
-local MAX_AGE = { day = 120, week = 300, month = 3600, year = 3600, all = 3600 }
+-- The long periods read most of the table (all time takes about 50 s at 13M
+-- plays), so they rebuild rarely.
+local MAX_AGE = { day = 120, week = 300, month = 3600, year = 21600, all = 86400 }
 
 local function compute(period, limit)
   local args, bind = new_params()

@@ -23,6 +23,10 @@ local SCHEMA = {
   "CREATE INDEX IF NOT EXISTS teal_plays_did_played ON teal_plays (did, played_at DESC, rkey DESC)",
   "CREATE INDEX IF NOT EXISTS teal_plays_uri ON teal_plays (uri)",
   "CREATE INDEX IF NOT EXISTS teal_plays_artist ON teal_plays (lower(artist), played_at DESC, rkey DESC)",
+  -- Track and album pages. with_schema only runs this list when a query
+  -- fails, so an existing database needs these built by hand (CONCURRENTLY).
+  "CREATE INDEX IF NOT EXISTS teal_plays_artist_track ON teal_plays (lower(artist), lower(track), played_at DESC, rkey DESC)",
+  "CREATE INDEX IF NOT EXISTS teal_plays_artist_release ON teal_plays (lower(artist), lower(release_name), played_at DESC, rkey DESC)",
   -- Leaderboards, recomputed once they go stale.
   [[CREATE TABLE IF NOT EXISTS teal_site_cache (
     key TEXT PRIMARY KEY,

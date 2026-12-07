@@ -1,66 +1,108 @@
+-- Artist, track and album pages are crawled one after another, and each
+-- page's stats read every play of the artist, so answers are kept in
+-- teal_site_cache for MAX_AGE. Expired entries are swept now and then.
+local MAX_AGE = 900
+
+local function compute(period, top)
+  -- Names as most listeners' clients write them. mode() skips NULLs.
+  local all_args, bind_all = new_params()
+  local about = db.raw(
+    [[SELECT count(*) AS plays,
+        mode() WITHIN GROUP (ORDER BY p.artist) AS artist,
+        mode() WITHIN GROUP (ORDER BY p.track) AS track,
+        mode() WITHIN GROUP (ORDER BY p.release_name) AS release_name,
+        mode() WITHIN GROUP (ORDER BY p.release_mbid) AS release_mbid
+      FROM teal_plays p WHERE true]] .. music_filter(params, bind_all) .. period_filter("all", bind_all),
+    all_args
+  )[1] or {}
+
+  local args, bind = new_params()
+  local plays = " FROM teal_plays p WHERE true" .. music_filter(params, bind) .. period_filter(period, bind)
+
+  local totals = db.raw("SELECT count(*) AS plays, count(DISTINCT p.did) AS listeners" .. plays, args)[1] or {}
+
+  -- Ties go to whoever listened first, as for top-listener badges.
+  local listeners = db.raw(
+    "SELECT p.did, count(*) AS plays" .. plays
+      .. " GROUP BY p.did ORDER BY plays DESC, min(p.played_at), p.did" .. top,
+    args
+  )
+
+  local tracks, releases = {}, {}
+  if not str(params.track) then
+    tracks = db.raw(
+      [[SELECT mode() WITHIN GROUP (ORDER BY p.track) AS "trackName", max(p.artist) AS artist,
+          max(p.release_mbid) AS "releaseMbId", count(*) AS plays, count(DISTINCT p.did) AS listeners]]
+        .. plays .. " GROUP BY lower(p.track) ORDER BY plays DESC, lower(p.track)" .. top,
+      args
+    )
+    if not str(params.release) then
+      releases = db.raw(
+        [[SELECT mode() WITHIN GROUP (ORDER BY p.release_name) AS "releaseName", max(p.artist) AS artist,
+            max(p.release_mbid) AS "releaseMbId", count(*) AS plays]]
+          .. plays .. " AND p.release_name IS NOT NULL GROUP BY lower(p.release_name)"
+          .. " ORDER BY plays DESC, lower(p.release_name)" .. top,
+        args
+      )
+    end
+  end
+
+  return {
+    period = period,
+    artist = about.artist,
+    trackName = str(params.track) and about.track or nil,
+    releaseName = (str(params.track) or str(params.release)) and about.release_name or nil,
+    releaseMbId = about.release_mbid,
+    totalPlays = about.plays or 0,
+    plays = totals.plays or 0,
+    listenerCount = totals.listeners or 0,
+    listeners = listeners,
+    tracks = tracks,
+    releases = releases,
+  }
+end
+
+local function cache_key(period, limit)
+  local function part(value)
+    return string.lower(str(value) or "")
+  end
+  -- \31 (unit separator) can't appear in a name the way "|" or ":" can.
+  return "music:" .. table.concat(
+    { period, limit, part(params.artist), part(params.track), part(params.release) },
+    "\31"
+  )
+end
+
 function handle()
   if not str(params.artist) then
     return refuse("InvalidRequest", "artist is required")
   end
   local period = period_of(params.period, "all")
-  local top = " LIMIT " .. clamp(params.limit, 1, 50, 10)
+  local limit = clamp(params.limit, 1, 50, 10)
+  local key = cache_key(period, limit)
 
   return with_schema(function()
-    -- Names as most listeners' clients write them. mode() skips NULLs.
-    local all_args, bind_all = new_params()
-    local about = db.raw(
-      [[SELECT count(*) AS plays,
-          mode() WITHIN GROUP (ORDER BY p.artist) AS artist,
-          mode() WITHIN GROUP (ORDER BY p.track) AS track,
-          mode() WITHIN GROUP (ORDER BY p.release_name) AS release_name,
-          mode() WITHIN GROUP (ORDER BY p.release_mbid) AS release_mbid
-        FROM teal_plays p WHERE true]] .. music_filter(params, bind_all) .. period_filter("all", bind_all),
-      all_args
-    )[1] or {}
+    local fresh_after = os.time() - MAX_AGE
+    local cached = db.raw(
+      "SELECT value FROM teal_site_cache WHERE key = $1 AND computed_at >= $2",
+      { key, fresh_after }
+    )[1]
+    if cached then return json.decode(cached.value) end
 
-    local args, bind = new_params()
-    local plays = " FROM teal_plays p WHERE true" .. music_filter(params, bind) .. period_filter(period, bind)
-
-    local totals = db.raw("SELECT count(*) AS plays, count(DISTINCT p.did) AS listeners" .. plays, args)[1] or {}
-
-    -- Ties go to whoever listened first, as for top-listener badges.
-    local listeners = db.raw(
-      "SELECT p.did, count(*) AS plays" .. plays
-        .. " GROUP BY p.did ORDER BY plays DESC, min(p.played_at), p.did" .. top,
-      args
+    local result = compute(period, " LIMIT " .. limit)
+    -- Nothing played yet is a 404, and the first play should end it.
+    if result.totalPlays == 0 then return result end
+    db.raw(
+      [[INSERT INTO teal_site_cache (key, value, computed_at) VALUES ($1, $2, $3)
+        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, computed_at = EXCLUDED.computed_at]],
+      { key, json.encode(result), os.time() }
     )
-
-    local tracks, releases = {}, {}
-    if not str(params.track) then
-      tracks = db.raw(
-        [[SELECT mode() WITHIN GROUP (ORDER BY p.track) AS "trackName", max(p.artist) AS artist,
-            max(p.release_mbid) AS "releaseMbId", count(*) AS plays, count(DISTINCT p.did) AS listeners]]
-          .. plays .. " GROUP BY lower(p.track) ORDER BY plays DESC, lower(p.track)" .. top,
-        args
+    if math.random and math.random(100) == 1 then
+      db.raw(
+        "DELETE FROM teal_site_cache WHERE key LIKE 'music:%' AND computed_at < $1",
+        { fresh_after }
       )
-      if not str(params.release) then
-        releases = db.raw(
-          [[SELECT mode() WITHIN GROUP (ORDER BY p.release_name) AS "releaseName", max(p.artist) AS artist,
-              max(p.release_mbid) AS "releaseMbId", count(*) AS plays]]
-            .. plays .. " AND p.release_name IS NOT NULL GROUP BY lower(p.release_name)"
-            .. " ORDER BY plays DESC, lower(p.release_name)" .. top,
-          args
-        )
-      end
     end
-
-    return {
-      period = period,
-      artist = about.artist,
-      trackName = str(params.track) and about.track or nil,
-      releaseName = (str(params.track) or str(params.release)) and about.release_name or nil,
-      releaseMbId = about.release_mbid,
-      totalPlays = about.plays or 0,
-      plays = totals.plays or 0,
-      listenerCount = totals.listeners or 0,
-      listeners = listeners,
-      tracks = tracks,
-      releases = releases,
-    }
+    return result
   end)
 end
