@@ -5,7 +5,9 @@
 -- marked `stale` past MAX_AGE. A stale answer prompts the site to call again
 -- with refresh=true in the background, and that call rebuilds the table, as
 -- for the leaderboards.
-local MAX_AGE = 3600
+-- Each rebuild reads every play (about 16 s and gigabytes of temp files at
+-- 13M plays), and who tops an artist barely moves in a day.
+local MAX_AGE = 86400
 local KEY = "top-listeners"
 
 -- Being the only one, or one of two, to play an artist isn't much of a
