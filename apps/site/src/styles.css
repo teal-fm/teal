@@ -4,6 +4,14 @@
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Crimson Pro", ui-serif, Georgia, serif;
   --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-hand: "Mustika Flower", cursive;
+}
+
+/* The Year in Music site's handwriting. */
+@font-face {
+  font-family: "Mustika Flower";
+  src: url("/fonts/mustika-flower.otf") format("opentype");
+  font-display: swap;
 }
 
 html {

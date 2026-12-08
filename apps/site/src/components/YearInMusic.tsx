@@ -24,8 +24,11 @@ function dismiss() {
 
 /** The dismissible note atop every page but the home page, which has its own. */
 export function YearInMusicBanner() {
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
-  if (pathname === "/") return null;
+  // The rendered page, not the pending location, so it never swaps mid-navigation.
+  const onHome = useRouterState({
+    select: (state) => state.matches.some((match) => match.routeId === "/"),
+  });
+  if (onHome) return null;
 
   return (
     <div className="yim-banner relative bg-teal-700 text-white dark:bg-teal-900">
@@ -55,26 +58,45 @@ export function YearInMusicBanner() {
   );
 }
 
-/** The home page's call to action, under the tagline. */
+/**
+ * The home page's call to action, under the tagline, drawn like the Year in
+ * Music site: a handwritten line over a scribble, then a mustard sticker.
+ */
 export function YearInMusicCallout() {
   return (
-    <a href={`${SITE}/`} className="group relative mt-2 inline-flex max-w-full">
-      <span
-        aria-hidden
-        className="bg-linear-to-r absolute -inset-1 rounded-full from-teal-400 via-cyan-400 to-fuchsia-400 opacity-60 blur-lg transition duration-500 group-hover:opacity-100"
-      />
-      <span className="bg-linear-to-r relative inline-flex items-center gap-2 rounded-full from-teal-500 via-cyan-600 to-fuchsia-600 py-2 pl-2 pr-4 text-base font-semibold text-white shadow-lg ring-1 ring-white/20 transition-transform duration-300 group-hover:scale-[1.03] sm:gap-3 sm:pr-5 sm:text-lg">
-        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-white/20 px-2.5 py-1 text-xs font-bold uppercase tracking-wider">
-          <Sparkles aria-hidden className="hidden size-3.5 sm:block" />
-          Out now
+    <a
+      href={`${SITE}/`}
+      className="group mt-2 flex flex-col items-center gap-7 outline-none"
+    >
+      <span className="relative px-2">
+        <span className="font-hand whitespace-nowrap text-[1.75rem] text-teal-700 sm:text-5xl dark:text-teal-300">
+          year in music is here
         </span>
-        <span className="text-left leading-tight">
-          Your {YEAR} Year in Music
-        </span>
-        <ArrowRight
+        <svg
           aria-hidden
-          className="size-5 shrink-0 transition-transform group-hover:translate-x-1"
-        />
+          viewBox="0 0 300 12"
+          preserveAspectRatio="none"
+          className="absolute -bottom-2 left-0 h-3 w-full"
+        >
+          <path
+            d="M3 6 C 60 3, 120 8, 180 5 S 270 4, 297 6"
+            fill="none"
+            stroke="#e9a23b"
+            strokeWidth="4"
+            strokeLinecap="round"
+          />
+          <path
+            d="M20 10 C 90 8, 170 11, 280 9"
+            fill="none"
+            stroke="#e9a23b"
+            strokeOpacity="0.45"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+          />
+        </svg>
+      </span>
+      <span className="-rotate-2 rounded-xl border-2 border-[#1d1a17] bg-[#f2c75c] px-7 py-3.5 font-mono text-lg tracking-[0.15em] text-[#1d1a17] shadow-[4px_4px_0_#1d1a17] transition duration-150 group-hover:-translate-y-0.5 group-hover:rotate-0 group-hover:shadow-[6px_6px_0_#1d1a17] group-focus-visible:ring-4 group-focus-visible:ring-teal-500/50 group-active:translate-y-0.5 group-active:shadow-[2px_2px_0_#1d1a17] sm:text-xl dark:border-[#f4f1ea] dark:shadow-[4px_4px_0_#f4f1ea] dark:group-hover:shadow-[6px_6px_0_#f4f1ea] dark:group-active:shadow-[2px_2px_0_#f4f1ea]">
+        open your {YEAR} &rarr;
       </span>
     </a>
   );
