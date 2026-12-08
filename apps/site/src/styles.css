@@ -5,20 +5,12 @@
   --font-serif: "Crimson Pro", ui-serif, Georgia, serif;
   --font-display: "Fraunces", ui-serif, Georgia, serif;
   --font-hand: "Rujis Handwriting", cursive;
-  --font-plan: "Uncut Plan8", ui-monospace, monospace;
 }
 
-/* The Year in Music site's handwriting and mono. */
+/* The Year in Music site's handwriting. */
 @font-face {
   font-family: "Rujis Handwriting";
   src: url("/fonts/rujis-handwriting.woff") format("woff");
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Uncut Plan8";
-  src: url("/fonts/uncut-plan8.woff2") format("woff2");
-  font-weight: 300 700;
   font-display: swap;
 }
 

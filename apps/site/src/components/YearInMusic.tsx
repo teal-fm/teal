@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { ArrowRight, Sparkles, X } from "lucide-react";
 
@@ -193,28 +193,15 @@ function Tape() {
 
 /**
  * The home page's call to action, under the tagline: the Year in Music
- * site's own handle card, which opens your recap there.
+ * site's paper card with one button. Signed in, it opens your own recap.
  */
 export function YearInMusicCallout() {
   const { auth } = useAuth();
-  const signedInHandle =
-    auth.status === "signed-in" ? auth.profile?.handle : undefined;
-  const [handle, setHandle] = useState("");
-  const [error, setError] = useState("");
-  const value = handle || signedInHandle || "";
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    const actor = value
-      .trim()
-      .replace(/^@/, "")
-      .replace(/^https?:\/\/bsky\.app\/profile\//, "");
-    if (!actor) {
-      setError("type your atmosphere handle first");
-      return;
-    }
-    window.location.assign(`${SITE}/wrapped/${encodeURIComponent(actor)}`);
-  }
+  const actor =
+    auth.status === "signed-in" ? (auth.profile?.handle ?? auth.did) : undefined;
+  const href = actor
+    ? `${SITE}/wrapped/${encodeURIComponent(actor)}`
+    : `${SITE}/`;
 
   return (
     <div className="yim relative mt-2 w-full max-w-2xl text-left">
@@ -223,63 +210,20 @@ export function YearInMusicCallout() {
         className="yim-hatch pointer-events-none absolute inset-0 translate-x-2 translate-y-2"
       />
       <Stickers />
-      <form onSubmit={submit} noValidate className="yim-cutout relative p-4 sm:p-6">
+      <div className="yim-cutout relative flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <Tape />
-        <p className="font-hand mb-3 text-3xl leading-none sm:text-4xl">
+        <p className="font-hand text-3xl leading-tight">
           your{" "}
           <span className="text-[var(--yim-pop)]">{YEAR}</span> in music is
           here.
         </p>
-        <label
-          htmlFor="yim-handle"
-          className="font-plan mb-2 block text-sm opacity-75"
-        >
-          your atmosphere (bluesky, tangled, etc.) handle
-        </label>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <div className="flex min-h-12 flex-1 items-center gap-1.5 rounded-xl border-2 border-[var(--yim-ink)] bg-[var(--yim-bg)] px-4">
-            <span aria-hidden className="font-plan text-lg font-medium opacity-55">
-              @
-            </span>
-            <input
-              id="yim-handle"
-              value={value}
-              onChange={(event) => {
-                setHandle(event.target.value);
-                if (error) setError("");
-              }}
-              placeholder="you.bsky.social"
-              autoComplete="username"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              inputMode="url"
-              aria-invalid={!!error}
-              aria-describedby={error ? "yim-handle-error" : undefined}
-              className="min-w-0 flex-1 bg-transparent text-lg font-medium outline-none placeholder:text-[var(--yim-ink)]/40"
-            />
-          </div>
-          <button
-            type="submit"
-            className="min-h-12 rounded-xl border-2 border-[var(--yim-ink)] bg-[var(--yim-accent)] px-6 text-base font-bold text-[#221f1c] shadow-[3px_3px_0_var(--yim-shadow)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--yim-ink)] active:translate-y-0"
-          >
-            play my year &rarr;
-          </button>
-        </div>
-        <p
-          id="yim-handle-error"
-          role="alert"
-          className="font-plan mt-2 min-h-5 pl-1 text-xs font-medium text-[var(--yim-pop)]"
-        >
-          {error}
-        </p>
         <a
-          href={`${SITE}/global-wrapped/${YEAR}`}
-          className="font-plan mt-1 inline-block text-xs uppercase tracking-[0.12em] underline decoration-1 underline-offset-4 hover:opacity-75"
+          href={href}
+          className="flex min-h-12 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--yim-ink)] bg-[var(--yim-accent)] px-6 text-base font-bold text-[#221f1c] shadow-[3px_3px_0_var(--yim-shadow)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--yim-ink)] active:translate-y-0"
         >
-          see what everyone on teal.fm played &rarr;
+          get your recap!
         </a>
-      </form>
+      </div>
     </div>
   );
 }
