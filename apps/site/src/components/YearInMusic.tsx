@@ -1,7 +1,8 @@
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { ArrowRight, Sparkles, X } from "lucide-react";
 
-import { useOwns } from "~/lib/auth";
+import { useAuth, useOwns } from "~/lib/auth";
 
 const SITE = "https://yearinmusic.teal.fm";
 const YEAR = 2026;
@@ -58,47 +59,228 @@ export function YearInMusicBanner() {
   );
 }
 
+/* Stickers from the Year in Music site: a white die-cut edge, then ink. */
+const INK = "#1c1b18";
+const PAPER = "#fbf8f1";
+const CORAL = "#ff8a6b";
+const MUSTARD = "#f7c95c";
+
+function Sticker({
+  tilt,
+  className,
+  children,
+}: {
+  tilt: number;
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      aria-hidden
+      style={{ rotate: `${tilt}deg` }}
+      className={`pointer-events-none absolute z-20 hidden select-none drop-shadow-[2px_3px_0_var(--yim-shadow)] sm:block ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+const BOLT = "M39 7 L14 39 H32 L25 65 L50 32 H32 Z";
+const HEART =
+  "M38 58 C23 47, 13 38, 13 26 C13 17, 20 12, 27 12 C33 12, 36.5 16, 38 20 C39.5 16, 43 12, 49 12 C56 12, 63 17, 63 26 C63 38, 53 47, 38 58 Z";
+const PETALS: [number, number][] = [
+  [36, 18],
+  [52, 27],
+  [52, 45],
+  [36, 54],
+  [20, 45],
+  [20, 27],
+];
+
+function Stickers() {
+  return (
+    <>
+      <svg aria-hidden className="absolute size-0">
+        <filter id="yim-sketch" x="-6%" y="-6%" width="112%" height="112%">
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.042"
+            numOctaves="2"
+            seed="11"
+            result="noise"
+          />
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="noise"
+            scale="1.25"
+            xChannelSelector="R"
+            yChannelSelector="G"
+          />
+        </filter>
+      </svg>
+      <Sticker tilt={12} className="-right-6 -top-7">
+        <svg viewBox="0 0 64 72" fill="none" className="h-14 w-12">
+          <g filter="url(#yim-sketch)">
+            <path d={BOLT} fill={CORAL} stroke={PAPER} strokeWidth="10" strokeLinejoin="round" />
+            <path d={BOLT} fill={CORAL} stroke={INK} strokeWidth="2.8" strokeLinejoin="round" />
+            <path d="M35 16 L24 32" stroke={PAPER} strokeWidth="2" strokeLinecap="round" opacity="0.7" />
+          </g>
+        </svg>
+      </Sticker>
+      <Sticker tilt={-8} className="-bottom-6 right-5">
+        <svg viewBox="0 0 72 72" fill="none" className="size-14">
+          <g filter="url(#yim-sketch)">
+            <g stroke={PAPER} strokeWidth="8" fill={PAPER}>
+              {PETALS.map(([cx, cy]) => (
+                <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="10" />
+              ))}
+            </g>
+            <g fill={CORAL} stroke={INK} strokeWidth="2.5">
+              {PETALS.map(([cx, cy]) => (
+                <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="10" />
+              ))}
+            </g>
+            <circle cx="36" cy="36" r="12" fill={MUSTARD} stroke={INK} strokeWidth="2.6" />
+            <circle cx="32" cy="34" r="1.6" fill={INK} />
+            <circle cx="40" cy="34" r="1.6" fill={INK} />
+            <path d="M32 39 C34 42, 38 42, 40 39" stroke={INK} strokeWidth="2" strokeLinecap="round" />
+          </g>
+        </svg>
+      </Sticker>
+      <Sticker tilt={-10} className="-bottom-6 -left-5">
+        <svg viewBox="0 0 76 72" fill="none" className="h-12 w-13">
+          <g filter="url(#yim-sketch)">
+            <path d={HEART} fill={CORAL} stroke={PAPER} strokeWidth="10" strokeLinejoin="round" />
+            <path d={HEART} fill={CORAL} stroke={INK} strokeWidth="2.8" strokeLinejoin="round" />
+            <path d="M18 10 L14 6 M58 10 L62 6 M38 4 V8" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+          </g>
+        </svg>
+      </Sticker>
+    </>
+  );
+}
+
+/** The striped strip of tape holding the card down. */
+function Tape() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 88 26"
+      fill="none"
+      className="pointer-events-none absolute -top-2.5 left-8 h-5 w-16 -rotate-2"
+    >
+      <g filter="url(#yim-sketch)">
+        <path
+          d="M5 3 L1 7 L4 12 L1 17 L5 22 L83 21 L87 16 L84 11 L87 6 L83 2 Z"
+          fill="var(--yim-accent)"
+          fillOpacity="0.48"
+          stroke="var(--yim-ink)"
+          strokeOpacity="0.45"
+          strokeWidth="1.4"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M13 20 L21 4 M27 20 L35 4 M41 20 L49 4 M55 20 L63 4 M69 20 L77 4"
+          stroke="var(--yim-ink)"
+          strokeOpacity="0.28"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+      </g>
+    </svg>
+  );
+}
+
 /**
- * The home page's call to action, under the tagline, drawn like the Year in
- * Music site: a handwritten line over a scribble, then a mustard sticker.
+ * The home page's call to action, under the tagline: the Year in Music
+ * site's own handle card, which opens your recap there.
  */
 export function YearInMusicCallout() {
+  const { auth } = useAuth();
+  const signedInHandle =
+    auth.status === "signed-in" ? auth.profile?.handle : undefined;
+  const [handle, setHandle] = useState("");
+  const [error, setError] = useState("");
+  const value = handle || signedInHandle || "";
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const actor = value
+      .trim()
+      .replace(/^@/, "")
+      .replace(/^https?:\/\/bsky\.app\/profile\//, "");
+    if (!actor) {
+      setError("type your atmosphere handle first");
+      return;
+    }
+    window.location.assign(`${SITE}/wrapped/${encodeURIComponent(actor)}`);
+  }
+
   return (
-    <a
-      href={`${SITE}/`}
-      className="group mt-2 flex flex-col items-center gap-7 outline-none"
-    >
-      <span className="relative px-2">
-        <span className="font-hand whitespace-nowrap text-[1.75rem] text-teal-700 sm:text-5xl dark:text-teal-300">
-          year in music is here
-        </span>
-        <svg
-          aria-hidden
-          viewBox="0 0 300 12"
-          preserveAspectRatio="none"
-          className="absolute -bottom-2 left-0 h-3 w-full"
+    <div className="yim relative mt-2 w-full max-w-2xl text-left">
+      <div
+        aria-hidden
+        className="yim-hatch pointer-events-none absolute inset-0 translate-x-2 translate-y-2"
+      />
+      <Stickers />
+      <form onSubmit={submit} noValidate className="yim-cutout relative p-4 sm:p-6">
+        <Tape />
+        <p className="font-hand mb-3 text-3xl leading-none sm:text-4xl">
+          your{" "}
+          <span className="text-[var(--yim-pop)]">{YEAR}</span> in music is
+          here.
+        </p>
+        <label
+          htmlFor="yim-handle"
+          className="font-plan mb-2 block text-sm opacity-75"
         >
-          <path
-            d="M3 6 C 60 3, 120 8, 180 5 S 270 4, 297 6"
-            fill="none"
-            stroke="#e9a23b"
-            strokeWidth="4"
-            strokeLinecap="round"
-          />
-          <path
-            d="M20 10 C 90 8, 170 11, 280 9"
-            fill="none"
-            stroke="#e9a23b"
-            strokeOpacity="0.45"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          />
-        </svg>
-      </span>
-      <span className="-rotate-2 rounded-xl border-2 border-[#1d1a17] bg-[#f2c75c] px-7 py-3.5 font-mono text-lg tracking-[0.15em] text-[#1d1a17] shadow-[4px_4px_0_#1d1a17] transition duration-150 group-hover:-translate-y-0.5 group-hover:rotate-0 group-hover:shadow-[6px_6px_0_#1d1a17] group-focus-visible:ring-4 group-focus-visible:ring-teal-500/50 group-active:translate-y-0.5 group-active:shadow-[2px_2px_0_#1d1a17] sm:text-xl dark:border-[#f4f1ea] dark:shadow-[4px_4px_0_#f4f1ea] dark:group-hover:shadow-[6px_6px_0_#f4f1ea] dark:group-active:shadow-[2px_2px_0_#f4f1ea]">
-        open your {YEAR} &rarr;
-      </span>
-    </a>
+          your atmosphere (bluesky, tangled, etc.) handle
+        </label>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex min-h-12 flex-1 items-center gap-1.5 rounded-xl border-2 border-[var(--yim-ink)] bg-[var(--yim-bg)] px-4">
+            <span aria-hidden className="font-plan text-lg font-medium opacity-55">
+              @
+            </span>
+            <input
+              id="yim-handle"
+              value={value}
+              onChange={(event) => {
+                setHandle(event.target.value);
+                if (error) setError("");
+              }}
+              placeholder="you.bsky.social"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              inputMode="url"
+              aria-invalid={!!error}
+              aria-describedby={error ? "yim-handle-error" : undefined}
+              className="min-w-0 flex-1 bg-transparent text-lg font-medium outline-none placeholder:text-[var(--yim-ink)]/40"
+            />
+          </div>
+          <button
+            type="submit"
+            className="min-h-12 rounded-xl border-2 border-[var(--yim-ink)] bg-[var(--yim-accent)] px-6 text-base font-bold text-[#221f1c] shadow-[3px_3px_0_var(--yim-shadow)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--yim-ink)] active:translate-y-0"
+          >
+            play my year &rarr;
+          </button>
+        </div>
+        <p
+          id="yim-handle-error"
+          role="alert"
+          className="font-plan mt-2 min-h-5 pl-1 text-xs font-medium text-[var(--yim-pop)]"
+        >
+          {error}
+        </p>
+        <a
+          href={`${SITE}/global-wrapped/${YEAR}`}
+          className="font-plan mt-1 inline-block text-xs uppercase tracking-[0.12em] underline decoration-1 underline-offset-4 hover:opacity-75"
+        >
+          see what everyone on teal.fm played &rarr;
+        </a>
+      </form>
+    </div>
   );
 }
 

@@ -4,14 +4,61 @@
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Crimson Pro", ui-serif, Georgia, serif;
   --font-display: "Fraunces", ui-serif, Georgia, serif;
-  --font-hand: "Mustika Flower", cursive;
+  --font-hand: "Rujis Handwriting", cursive;
+  --font-plan: "Uncut Plan8", ui-monospace, monospace;
 }
 
-/* The Year in Music site's handwriting. */
+/* The Year in Music site's handwriting and mono. */
 @font-face {
-  font-family: "Mustika Flower";
-  src: url("/fonts/mustika-flower.otf") format("opentype");
+  font-family: "Rujis Handwriting";
+  src: url("/fonts/rujis-handwriting.woff") format("woff");
   font-display: swap;
+}
+
+@font-face {
+  font-family: "Uncut Plan8";
+  src: url("/fonts/uncut-plan8.woff2") format("woff2");
+  font-weight: 300 700;
+  font-display: swap;
+}
+
+/* The Year in Music card's palette and paper cutout, from its site. */
+.yim {
+  --yim-bg: #fbf8f1;
+  --yim-card: #fffdf7;
+  --yim-ink: #221f1c;
+  --yim-pop: #149688;
+  --yim-accent: #f4b942;
+  --yim-shadow: #221f1c29;
+}
+
+@media (prefers-color-scheme: dark) {
+  .yim {
+    --yim-bg: #111214;
+    --yim-card: #1a1c20;
+    --yim-ink: #f5f1e6;
+    --yim-pop: #3ad1be;
+    --yim-accent: #f7c95c;
+    --yim-shadow: #00000080;
+  }
+}
+
+.yim-cutout {
+  background: var(--yim-card);
+  color: var(--yim-ink);
+  border: 2px solid var(--yim-ink);
+  box-shadow: 4px 5px 0 var(--yim-shadow);
+  border-radius: 14px 24px 16px 22px / 22px 14px 24px 16px;
+}
+
+.yim-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--yim-ink) 0 1.4px,
+    transparent 1.4px 5.5px
+  );
+  opacity: 0.22;
+  border-radius: 14px 24px 16px 22px / 22px 14px 24px 16px;
 }
 
 html {
