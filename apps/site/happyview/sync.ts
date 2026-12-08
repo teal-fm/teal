@@ -92,6 +92,13 @@ async function syncScripts() {
 }
 
 async function main() {
+  // Workers Builds also builds non-production branches (preview versions), and
+  // those must never push their lexicons or scripts to production HappyView.
+  const branch = process.env.WORKERS_CI_BRANCH;
+  if (branch && branch !== "main") {
+    console.log(`Skipping HappyView sync on branch ${branch}.`);
+    return;
+  }
   if (!adminKey)
     throw new Error("Set HAPPYVIEW_ADMIN_KEY to a HappyView API key (hv_...).");
 

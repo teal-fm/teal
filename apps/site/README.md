@@ -89,7 +89,9 @@ pnpm dev   # http://127.0.0.1:3005
   build secret is a key that can only change lexicons and scripts. Build logs
   are under the Worker's Deployments tab in the Cloudflare dashboard. Pushes
   to other branches run `wrangler versions upload` instead, which uploads a
-  version without deploying it and comments its preview URL on the PR. To deploy
+  version without deploying it and comments its preview URL on the PR. `happyview/sync.ts`
+  skips itself on those builds (it checks `WORKERS_CI_BRANCH`), so a branch
+  never changes production HappyView. To deploy
   by hand, run `pnpm deploy`, deleting `dist/server/.dev.vars` first (the Vite
   plugin copies it there for `vite preview`).
 - **HappyView:** the `teal-happyview` Railway project, at `https://view.teal.fm`.
