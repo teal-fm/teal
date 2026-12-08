@@ -101,7 +101,7 @@ function Stickers() {
   return (
     <>
       <svg aria-hidden className="absolute size-0">
-        <filter id="yim-sketch" x="-6%" y="-6%" width="112%" height="112%">
+        <filter id="yim-sketch" x="-25%" y="-25%" width="150%" height="150%">
           <feTurbulence
             type="fractalNoise"
             baseFrequency="0.042"
