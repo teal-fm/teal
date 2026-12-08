@@ -68,3 +68,8 @@ body {
     animation: none;
   }
 }
+
+/* Set before paint by the root's script once someone dismisses the banner. */
+[data-yim-dismissed] .yim-banner {
+  display: none;
+}
