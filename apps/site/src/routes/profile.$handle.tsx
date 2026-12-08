@@ -8,6 +8,7 @@ import { PeriodTabs } from "~/components/PeriodTabs";
 import { PlayList } from "~/components/PlayList";
 import { ArtistRanking, TrackRanking } from "~/components/Rankings";
 import { TopListenerBadges } from "~/components/TopListenerBadges";
+import { YearInMusicLink } from "~/components/YearInMusic";
 import { getProfilePage } from "~/lib/api";
 import { displayName, plural } from "~/lib/format";
 import { PERIOD_LABELS, periodOf, type Period } from "~/lib/types";
@@ -67,6 +68,7 @@ function ProfilePage() {
               did={profile.did}
               initial={nowPlaying}
             />
+            <YearInMusicLink did={profile.did} handle={profile.handle} />
           </div>
         </div>
 

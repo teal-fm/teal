@@ -8,6 +8,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 
+import { YearInMusicBanner } from "~/components/YearInMusic";
 import { AuthProvider } from "~/lib/auth";
 import appCss from "~/styles.css?url";
 
@@ -124,6 +125,7 @@ function RootDocument({ children }: { children: ReactNode }) {
         <HeadContent />
       </head>
       <body>
+        <YearInMusicBanner />
         <AuthProvider>{children}</AuthProvider>
         <Analytics />
         <Scripts />
