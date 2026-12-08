@@ -13,6 +13,7 @@ import {
   TrackRanking,
 } from "~/components/Rankings";
 import { SearchBox } from "~/components/SearchBox";
+import { YearInMusicCallout } from "~/components/YearInMusic";
 import { getHome } from "~/lib/api";
 import { plural } from "~/lib/format";
 import { PERIOD_LABELS, periodOf, type Period } from "~/lib/types";
@@ -59,6 +60,7 @@ function Home() {
           </span>{" "}
           tracked.
         </p>
+        <YearInMusicCallout />
         {home && (
           <div className="mt-4 w-full">
             <SearchBox />

@@ -8,6 +8,10 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 
+import {
+  YEAR_IN_MUSIC_SCRIPT,
+  YearInMusicBanner,
+} from "~/components/YearInMusic";
 import { AuthProvider } from "~/lib/auth";
 import appCss from "~/styles.css?url";
 
@@ -119,11 +123,14 @@ function Analytics() {
 
 function RootDocument({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    // The Year in Music script may mark <html> before hydration.
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: YEAR_IN_MUSIC_SCRIPT }} />
         <HeadContent />
       </head>
       <body>
+        <YearInMusicBanner />
         <AuthProvider>{children}</AuthProvider>
         <Analytics />
         <Scripts />
