@@ -18,5 +18,12 @@
   "vars": {
     "HAPPYVIEW_URL": "https://view.teal.fm",
     "HAPPYVIEW_LOGIN_CLIENT_KEY": "hvc_7326f863208da9e3096a6c6defd208cd"
+  },
+  // Branch builds upload previews, and wrangler wants their vars spelled out.
+  "previews": {
+    "vars": {
+      "HAPPYVIEW_URL": "https://view.teal.fm",
+      "HAPPYVIEW_LOGIN_CLIENT_KEY": "hvc_7326f863208da9e3096a6c6defd208cd"
+    }
   }
 }
