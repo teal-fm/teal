@@ -21,7 +21,6 @@ local SCHEMA = {
   )]],
   "CREATE INDEX IF NOT EXISTS teal_plays_played ON teal_plays (played_at DESC, rkey DESC)",
   "CREATE INDEX IF NOT EXISTS teal_plays_did_played ON teal_plays (did, played_at DESC, rkey DESC)",
-  "CREATE INDEX IF NOT EXISTS teal_plays_uri ON teal_plays (uri)",
   "CREATE INDEX IF NOT EXISTS teal_plays_artist ON teal_plays (lower(artist), played_at DESC, rkey DESC)",
   -- Track and album pages. with_schema only runs this list when a query
   -- fails, so an existing database needs these built by hand (CONCURRENTLY).
@@ -43,6 +42,24 @@ local SCHEMA = {
     total_plays INTEGER NOT NULL
   )]],
   "CREATE INDEX IF NOT EXISTS teal_top_listeners_did ON teal_top_listeners (did, listeners DESC, total_plays DESC)",
+  -- Each account's play count, kept by a trigger so profiles and the all-time
+  -- boards don't count millions of rows. An existing database needs it
+  -- backfilled by hand, under a lock that holds off writes:
+  --   INSERT INTO teal_user_stats SELECT did, count(*) FROM teal_plays GROUP BY did
+  "CREATE TABLE IF NOT EXISTS teal_user_stats (did TEXT PRIMARY KEY, plays BIGINT NOT NULL) WITH (fillfactor = 50)",
+  [[CREATE OR REPLACE FUNCTION teal_count_plays() RETURNS trigger LANGUAGE plpgsql AS $fn$
+    BEGIN
+      IF TG_OP = 'INSERT' THEN
+        INSERT INTO teal_user_stats AS s (did, plays) VALUES (NEW.did, 1)
+          ON CONFLICT (did) DO UPDATE SET plays = s.plays + 1;
+      ELSE
+        UPDATE teal_user_stats SET plays = plays - 1 WHERE did = OLD.did;
+      END IF;
+      RETURN NULL;
+    END
+  $fn$]],
+  [[CREATE OR REPLACE TRIGGER teal_plays_count AFTER INSERT OR DELETE ON teal_plays
+    FOR EACH ROW EXECUTE FUNCTION teal_count_plays()]],
 }
 
 -- Runs fn, creating the site's tables first if fn failed for want of them.
@@ -279,9 +296,13 @@ local function index_play(uri, did, rkey, collection, record)
   end)
 end
 
+-- Deletes by primary key, (did, rkey) from the URI; the uri check keeps a
+-- delete in one play collection from removing its twin's row.
 local function unindex_play(uri)
+  local did, rkey = string.match(str(uri) or "", "^at://([^/]+)/[^/]+/([^/]+)$")
+  if not did then return end
   with_schema(function()
-    db.raw("DELETE FROM teal_plays WHERE uri = $1", { uri })
+    db.raw("DELETE FROM teal_plays WHERE did = $1 AND rkey = $2 AND uri = $3", { did, rkey, uri })
   end)
 end
 
