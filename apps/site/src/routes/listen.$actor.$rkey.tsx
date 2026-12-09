@@ -14,6 +14,8 @@ import {
   coverUrl,
   displayName,
   duration,
+  formatDateTime,
+  FULL_DATE,
   mbid,
   profilePath,
   timeAgo,
@@ -54,21 +56,13 @@ export const Route = createFileRoute("/listen/$actor/$rkey")({
   component: ListenPage,
 });
 
-const FULL_DATE: Intl.DateTimeFormatOptions = {
-  dateStyle: "long",
-  timeStyle: "short",
-};
-
 /** A full date and time: UTC from the server, then the viewer's own zone once hydrated. */
 function LocalTime({ iso }: { iso: string }) {
   const date = new Date(iso);
   const [text, setText] = useState(
     () => `${date.toLocaleString("en", { ...FULL_DATE, timeZone: "UTC" })} UTC`,
   );
-  useEffect(
-    () => setText(new Date(iso).toLocaleString(undefined, FULL_DATE)),
-    [iso],
-  );
+  useEffect(() => setText(formatDateTime(iso)), [iso]);
 
   return <time dateTime={iso}>{text}</time>;
 }

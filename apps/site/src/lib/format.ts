@@ -56,6 +56,15 @@ const relative = new Intl.RelativeTimeFormat("en", {
   style: "short",
 });
 
+export const FULL_DATE: Intl.DateTimeFormatOptions = {
+  dateStyle: "long",
+  timeStyle: "short",
+};
+
+export function formatDateTime(iso: string) {
+  return new Date(iso).toLocaleString(undefined, FULL_DATE);
+}
+
 export function timeAgo(iso?: string) {
   const time = iso ? Date.parse(iso) : Number.NaN;
   if (Number.isNaN(time)) return "";
