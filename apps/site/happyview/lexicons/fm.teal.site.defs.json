@@ -14,6 +14,7 @@
         "uri": { "type": "string", "format": "at-uri" },
         "did": { "type": "string", "format": "did" },
         "trackName": { "type": "string" },
+        "trackDiscriminant": { "type": "string" },
         "artists": { "type": "array", "items": { "type": "string" } },
         "artistMbIds": {
           "type": "array",
@@ -21,6 +22,7 @@
           "items": { "type": "string" }
         },
         "releaseName": { "type": "string" },
+        "releaseDiscriminant": { "type": "string" },
         "releaseMbId": { "type": "string" },
         "recordingMbId": { "type": "string" },
         "isrc": { "type": "string" },

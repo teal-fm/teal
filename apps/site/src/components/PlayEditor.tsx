@@ -196,14 +196,21 @@ export function PlayEditor({
           <label htmlFor="play-track" className={label}>
             Track
           </label>
-          <input
-            id="play-track"
-            required
-            maxLength={256}
-            value={trackName}
-            onChange={(event) => setTrackName(event.target.value)}
-            className={field}
-          />
+          <div className="flex flex-wrap">
+            <input
+              id="play-track"
+              required
+              maxLength={256}
+              value={trackName}
+              onChange={(event) => setTrackName(event.target.value)}
+              className={field}
+            />
+            {play.trackDiscriminant && (
+              <span className="mt-1 ml-3 text-xs text-neutral-500 dark:text-teal-100/50">
+                ({play.trackDiscriminant})
+              </span>
+            )}
+          </div>
           <MusicBrainzField
             kind="recording"
             label="the track"
@@ -274,13 +281,20 @@ export function PlayEditor({
           <label htmlFor="play-release" className={label}>
             Album
           </label>
-          <input
-            id="play-release"
-            maxLength={256}
-            value={releaseName}
-            onChange={(event) => setReleaseName(event.target.value)}
-            className={field}
-          />
+          <div className="flex flex-wrap">
+            <input
+              id="play-release"
+              maxLength={256}
+              value={releaseName}
+              onChange={(event) => setReleaseName(event.target.value)}
+              className={field}
+            />
+            {play.releaseDiscriminant && (
+              <span className="mt-1 ml-3 text-xs text-neutral-500 dark:text-teal-100/50">
+                ({play.releaseDiscriminant})
+              </span>
+            )}
+          </div>
           <MusicBrainzField
             kind="release"
             label="the album"
