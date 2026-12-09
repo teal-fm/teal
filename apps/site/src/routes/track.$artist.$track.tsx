@@ -6,7 +6,10 @@ import { getMusicPage } from "~/lib/api";
 
 export const Route = createFileRoute("/track/$artist/$track")({
   validateSearch: musicSearch,
-  loaderDeps: ({ search }) => ({ period: search.period ?? "all" }),
+  loaderDeps: ({ search }) => ({
+    period: search.period ?? "all",
+    self: search.self,
+  }),
   loader: ({ params, deps }) =>
     getMusicPage({
       data: {
@@ -25,11 +28,16 @@ export const Route = createFileRoute("/track/$artist/$track")({
 
 function TrackPage() {
   const data = Route.useLoaderData();
+  const { self } = Route.useSearch();
   const { music, stats } = data;
   const artist = stats.artist ?? music.artist;
 
   return (
-    <MusicPage data={data} title={stats.trackName ?? music.track ?? ""}>
+    <MusicPage
+      data={data}
+      title={stats.trackName ?? music.track ?? ""}
+      filter={{ self }}
+    >
       <p className="mt-1 break-words text-lg">
         <ArtistLink artist={artist} />
       </p>
