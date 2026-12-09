@@ -36,12 +36,12 @@ export function MusicPage({
   const [selfPage, setSelfPage] = useState<{
     key: string;
     page: MusicPageData["plays"];
-  }>();
+  } | null>();
 
   // when filtered to self, refetch page of plays filtered to current user dId
   useEffect(() => {
     if (!filter?.self || !currentUserDid) {
-      setSelfPage(undefined);
+      setSelfPage(null);
       return;
     }
     getPlays({ data: { artist, track, release, did: currentUserDid } }).then(
@@ -107,7 +107,9 @@ export function MusicPage({
           >
             <Card title="Recent listens">
               <div className="flex self-end">
-                {currentUserDid && <FilterTabs />}
+                {currentUserDid && (
+                  <FilterTabs isLoading={selfPage === undefined} />
+                )}
               </div>
               <PlayList
                 initial={ownPlays ?? plays}
