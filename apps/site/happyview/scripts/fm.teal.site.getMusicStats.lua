@@ -19,14 +19,19 @@ local function compute(period, top)
   local args, bind = new_params()
   local plays = " FROM teal_plays p WHERE true" .. music_filter(params, bind) .. period_filter(period, bind)
 
-  local totals = db.raw("SELECT count(*) AS plays, count(DISTINCT p.did) AS listeners" .. plays, args)[1] or {}
-
-  -- Ties go to whoever listened first, as for top-listener badges.
-  local listeners = db.raw(
+  -- Every listener's count, which also gives the totals. Ties go to whoever
+  -- listened first, as for top-listener badges.
+  local per_did = db.raw(
     "SELECT p.did, count(*) AS plays" .. plays
-      .. " GROUP BY p.did ORDER BY plays DESC, min(p.played_at), p.did" .. top,
+      .. " GROUP BY p.did ORDER BY plays DESC, min(p.played_at), p.did",
     args
   )
+  local limit = tonumber(string.match(top, "%d+")) or 10
+  local total, listeners = 0, {}
+  for i, row in ipairs(per_did) do
+    total = total + (tonumber(row.plays) or 0)
+    if i <= limit then table.insert(listeners, row) end
+  end
 
   local tracks, releases = {}, {}
   if not str(params.track) then
@@ -54,9 +59,9 @@ local function compute(period, top)
     releaseName = (str(params.track) or str(params.release)) and about.release_name or nil,
     releaseMbId = about.release_mbid,
     totalPlays = about.plays or 0,
-    plays = totals.plays or 0,
-    listenerCount = totals.listeners or 0,
-    listeners = listeners,
+    plays = total,
+    listenerCount = #per_did,
+    listeners = toarray(listeners),
     tracks = tracks,
     releases = releases,
   }

@@ -12,31 +12,44 @@ local function compute(period, limit)
   local plays = " FROM teal_plays p WHERE true" .. period_filter(period, bind)
   local top = " LIMIT " .. limit
 
-  local totals = db.raw("SELECT count(*) AS plays, count(DISTINCT p.did) AS listeners" .. plays, args)[1] or {}
+  -- Every listener's count (there are only about a thousand), which also gives
+  -- the totals. All time reads them from teal_user_stats instead of every play.
+  local per_did
+  if period == "all" then
+    per_did = db.raw("SELECT did, plays FROM teal_user_stats WHERE plays > 0 ORDER BY plays DESC, did")
+  else
+    per_did = db.raw("SELECT p.did, count(*) AS plays" .. plays .. " GROUP BY p.did ORDER BY plays DESC, p.did", args)
+  end
+  local total, listeners = 0, {}
+  for i, row in ipairs(per_did) do
+    total = total + (tonumber(row.plays) or 0)
+    if i <= limit then table.insert(listeners, row) end
+  end
 
-  local listeners = db.raw(
-    "SELECT p.did, count(*) AS plays" .. plays .. " GROUP BY p.did ORDER BY plays DESC, p.did" .. top,
-    args
-  )
-
+  -- Listeners are counted by grouping on (name, did) first rather than with
+  -- count(DISTINCT did), which sorts every play and spills to disk.
   local artists = db.raw(
-    "SELECT p.artist AS name, count(*) AS plays, count(DISTINCT p.did) AS listeners" .. plays
-      .. " AND p.artist IS NOT NULL GROUP BY p.artist ORDER BY plays DESC, p.artist" .. top,
+    [[SELECT artist AS name, sum(n)::bigint AS plays, count(*) AS listeners FROM (
+        SELECT p.artist, p.did, count(*) AS n]] .. plays .. [[ AND p.artist IS NOT NULL
+        GROUP BY p.artist, p.did
+      ) s GROUP BY artist ORDER BY plays DESC, artist]] .. top,
     args
   )
 
   local tracks = db.raw(
-    [[SELECT p.track AS "trackName", p.artist, max(p.release_mbid) AS "releaseMbId",
-        count(*) AS plays, count(DISTINCT p.did) AS listeners]] .. plays
-      .. " GROUP BY p.track, p.artist ORDER BY plays DESC, p.track" .. top,
+    [[SELECT track AS "trackName", artist, max(m) AS "releaseMbId", sum(n)::bigint AS plays,
+        count(*) AS listeners FROM (
+        SELECT p.track, p.artist, p.did, count(*) AS n, max(p.release_mbid) AS m]] .. plays .. [[
+        GROUP BY p.track, p.artist, p.did
+      ) s GROUP BY track, artist ORDER BY plays DESC, track]] .. top,
     args
   )
 
   return {
     period = period,
-    plays = totals.plays or 0,
-    listenerCount = totals.listeners or 0,
-    listeners = listeners,
+    plays = total,
+    listenerCount = #per_did,
+    listeners = toarray(listeners),
     artists = artists,
     tracks = tracks,
     computedAt = now(),

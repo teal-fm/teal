@@ -7,7 +7,7 @@ function handle()
   local top = " LIMIT " .. clamp(params.limit, 1, 50, 10)
 
   return with_schema(function()
-    local total = db.raw("SELECT count(*) AS plays FROM teal_plays p WHERE p.did = $1", { actor })[1]
+    local total = db.raw("SELECT plays FROM teal_user_stats WHERE did = $1", { actor })[1]
 
     local args, bind = new_params()
     local mine = " FROM teal_plays p WHERE p.did = " .. bind(actor) .. period_filter(period, bind)

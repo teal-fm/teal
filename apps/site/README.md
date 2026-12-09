@@ -55,8 +55,10 @@ the PDS reads `/oauth-client-metadata.json`.
   prepends it to each script, since the sandbox has no `require`.
 
 The scripts create their tables and indexes the first time they need them, so
-there's no SQL to run by hand. The exception is an index added once `teal_plays`
-exists: create it yourself, with `CREATE INDEX CONCURRENTLY` in production.
+there's no SQL to run by hand. The exceptions come once `teal_plays` exists: a
+new index (create it yourself, with `CREATE INDEX CONCURRENTLY` in production),
+and the per-account counts in `teal_user_stats`, which a trigger keeps but which
+start empty (the backfill is in `prelude.lua`).
 
 ### Local
 
@@ -101,6 +103,13 @@ pnpm dev   # http://127.0.0.1:3005
   Postgres allows 100 connections, so HappyView's pools are sized to fit:
   `DATABASE_MAX_CONNECTIONS=24` and `BACKFILL_CONCURRENT_RESOLUTION=30`, for a
   64-connection backfill pool.
+- **Postgres tuning:** the container is capped at 4 GB, and Postgres is tuned
+  for it with `ALTER SYSTEM`, which the Railway image keeps across restarts:
+  `shared_buffers=1GB`, `effective_cache_size=3GB`, `work_mem=32MB`,
+  `maintenance_work_mem=256MB`, `autovacuum_work_mem=128MB`, `jit=off`,
+  `checkpoint_timeout=15min`, `max_wal_size=4GB`, `wal_compression=lz4` and
+  `track_io_timing=on`. `teal_plays` and `happyview_records` vacuum after 1% new
+  rows rather than 20%. Railway treats hand-set config as outside its support.
 - **Keys:** the super user is the site owner's DID, and the sync API key is in
   `.prod.vars` (gitignored). Sync against production with
   `set -a; . ./.prod.vars; set +a; pnpm hv:sync`. The Worker's
