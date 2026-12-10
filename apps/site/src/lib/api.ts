@@ -47,7 +47,9 @@ async function playsPage(
     ...play,
     artists: list(play.artists),
   }));
-  const profiles = did ? {} : await getProfiles(plays.map((play) => play.did));
+  const profiles = await getProfiles(
+    did ? [did] : plays.map((play) => play.did),
+  );
 
   return { plays, cursor: page.cursor, profiles } satisfies PlaysWithProfiles;
 }

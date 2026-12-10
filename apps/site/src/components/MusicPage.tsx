@@ -1,10 +1,12 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
-import type { MusicPageData } from "~/lib/api";
+import { getPlays, type MusicPageData } from "~/lib/api";
+import { useAuth } from "~/lib/auth";
 import { plural } from "~/lib/format";
 import { PERIOD_LABELS, type Period } from "~/lib/types";
 import { Card } from "./Card";
 import { Cover } from "./Cover";
+import { FilterTabs } from "./FilterTabs";
 import { Header } from "./Header";
 import { PeriodTabs } from "./PeriodTabs";
 import { PlayList } from "./PlayList";
@@ -16,16 +18,42 @@ const MUSIC_PERIODS: Period[] = ["week", "month", "year", "all"];
 export function MusicPage({
   data: { music, stats, plays, profiles },
   title,
+  filter,
   children,
 }: {
   data: MusicPageData;
   title: string;
+  filter?: {
+    self?: boolean;
+  };
   /** Under the title, such as who a track is by. */
   children?: ReactNode;
 }) {
+  const { auth } = useAuth();
+  const currentUserDid = auth.status === "signed-in" ? auth.did : undefined;
+  const { artist, track, release } = music;
+  const filterKey = JSON.stringify([artist, track, release, currentUserDid]);
+  const [selfPage, setSelfPage] = useState<{
+    key: string;
+    page: MusicPageData["plays"];
+  } | null>();
+
+  // when filtered to self, refetch page of plays filtered to current user dId
+  useEffect(() => {
+    if (!filter?.self || !currentUserDid) {
+      setSelfPage(null);
+      return;
+    }
+    getPlays({ data: { artist, track, release, did: currentUserDid } }).then(
+      (page) => setSelfPage({ key: filterKey, page }),
+    );
+  }, [currentUserDid, filter?.self, filterKey, artist, release, track]);
+
   const { period } = stats;
   const isTrack = music.track !== undefined;
   const isArtist = !isTrack && music.release === undefined;
+  const ownPlays =
+    filter?.self && selfPage?.key === filterKey ? selfPage.page : undefined;
 
   return (
     <>
@@ -55,7 +83,7 @@ export function MusicPage({
         </div>
 
         <div
-          className={`grid items-start gap-4 md:grid-cols-2 ${isArtist || isTrack ? "lg:grid-cols-3" : ""}`}
+          className={`grid items-start gap-4 md:grid-cols-2 ${isArtist ? "lg:grid-cols-3" : ""}`}
         >
           <Card title="Top listeners">
             <ListenerRanking listeners={stats.listeners} profiles={profiles} />
@@ -78,7 +106,19 @@ export function MusicPage({
             }
           >
             <Card title="Recent listens">
-              <PlayList initial={plays} filter={music} showPeople />
+              <div className="flex self-end">
+                {currentUserDid && (
+                  <FilterTabs isLoading={selfPage === undefined} />
+                )}
+              </div>
+              <PlayList
+                initial={ownPlays ?? plays}
+                filter={{
+                  ...music,
+                  ...(ownPlays ? { did: currentUserDid } : {}),
+                }}
+                showPeople
+              />
             </Card>
           </div>
         </div>
@@ -90,8 +130,12 @@ export function MusicPage({
 /** Shared by the three routes: ?period=, all time unless it says otherwise. */
 export function musicSearch(search: Record<string, unknown>): {
   period?: Period;
+  self?: boolean;
 } {
   const period = MUSIC_PERIODS.find((known) => known === search.period);
 
-  return period && period !== "all" ? { period } : {};
+  return {
+    period: period && period !== "all" ? period : undefined,
+    self: search.self === true || search.self === "true" ? true : undefined,
+  };
 }
