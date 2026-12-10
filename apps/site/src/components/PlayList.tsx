@@ -4,7 +4,12 @@ import { Pencil } from "lucide-react";
 
 import { getPlays, type PlaysFilter, type PlaysWithProfiles } from "~/lib/api";
 import { useOwns } from "~/lib/auth";
-import { displayName, profilePath, timeAgo } from "~/lib/format";
+import {
+  displayName,
+  formatDateTime,
+  profilePath,
+  timeAgo,
+} from "~/lib/format";
 import { parseAtUri } from "~/lib/records";
 import type { Play, Profiles } from "~/lib/types";
 import { Avatar } from "./Avatar";
@@ -106,7 +111,13 @@ export function PlayRow({
             params={listenParams(play)}
             className="text-xs text-neutral-500 hover:underline dark:text-teal-100/50"
           >
-            <time dateTime={play.playedTime} suppressHydrationWarning>
+            <time
+              dateTime={play.playedTime}
+              title={
+                play.playedTime ? formatDateTime(play.playedTime) : undefined
+              }
+              suppressHydrationWarning
+            >
               {timeAgo(play.playedTime)}
             </time>
           </Link>

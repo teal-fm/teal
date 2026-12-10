@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 
 import { useAuth } from "~/lib/auth";
-import { mbid } from "~/lib/format";
+import { formatDateTime, mbid } from "~/lib/format";
 import { recordingsByIsrc, releasesOf, type MbEntity } from "~/lib/musicbrainz";
 import type { Play } from "~/lib/types";
 import {
@@ -320,6 +320,12 @@ export function PlayEditor({
             {busy === "save" ? "Saving…" : "Save"}
           </button>
         </div>
+
+        {play.playedTime && (
+          <div className="text-xs text-neutral-500 dark:text-teal-100/50">
+            {formatDateTime(play.playedTime)}
+          </div>
+        )}
       </form>
     </dialog>
   );
