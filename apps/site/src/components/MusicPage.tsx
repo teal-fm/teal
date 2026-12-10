@@ -83,7 +83,7 @@ export function MusicPage({
         </div>
 
         <div
-          className={`grid items-start gap-4 md:grid-cols-2 ${isArtist || isTrack ? "lg:grid-cols-3" : ""}`}
+          className={`grid items-start gap-4 md:grid-cols-2 ${isArtist ? "lg:grid-cols-3" : ""}`}
         >
           <Card title="Top listeners">
             <ListenerRanking listeners={stats.listeners} profiles={profiles} />
