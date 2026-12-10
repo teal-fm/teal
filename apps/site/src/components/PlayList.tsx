@@ -82,6 +82,11 @@ export function PlayRow({
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">
           <TrackLink artist={artist} track={play.trackName} />
+          {play.trackDiscriminant && (
+            <span className="ml-1 text-xs text-neutral-500 dark:text-teal-100/50">
+              ({play.trackDiscriminant})
+            </span>
+          )}
         </p>
         <p className="truncate text-sm text-neutral-600 dark:text-teal-100/60">
           <ArtistNames artists={play.artists} />
@@ -89,6 +94,11 @@ export function PlayRow({
             <>
               {" · "}
               <AlbumLink artist={artist} album={play.releaseName} />
+              {play.releaseDiscriminant && (
+                <span className="ml-1 text-xs text-neutral-500 dark:text-teal-100/50">
+                  ({play.releaseDiscriminant})
+                </span>
+              )}
             </>
           )}
         </p>
