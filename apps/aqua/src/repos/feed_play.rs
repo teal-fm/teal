@@ -20,6 +20,8 @@ pub trait FeedPlayRepo: Send + Sync {
     async fn get_actor_feed(
         &self,
         author_did: &str,
+        q: Option<&str>,
+        linked: Option<bool>,
         limit: Option<i32>,
         cursor: Option<&str>,
     ) -> anyhow::Result<ActorFeedPage>;
@@ -103,6 +105,8 @@ impl FeedPlayRepo for PgDataSource {
     async fn get_actor_feed(
         &self,
         author_did: &str,
+        q: Option<&str>,
+        linked: Option<bool>,
         limit: Option<i32>,
         cursor: Option<&str>,
     ) -> anyhow::Result<ActorFeedPage> {
@@ -121,9 +125,23 @@ impl FeedPlayRepo for PgDataSource {
 
         let rows = sqlx::query!(
             r#"
+            WITH page AS (
+                SELECT p.*, COALESCE(p.played_time, p.processed_time) AS sort_time
+                FROM plays p
+                WHERE p.did = $1
+                  AND ($2::timestamptz IS NULL OR (COALESCE(p.played_time,p.processed_time), p.uri) < ($2, $3))
+                  AND ($5::text IS NULL OR
+                       strpos(lower(p.track_name), lower($5)) > 0 OR
+                       strpos(lower(p.release_name), lower($5)) > 0 OR
+                       EXISTS (SELECT 1 FROM play_to_artists_extended a
+                               WHERE a.play_uri = p.uri AND strpos(lower(a.artist_name), lower($5)) > 0))
+                  AND ($6::boolean IS NULL OR (p.recording_mbid IS NOT NULL) = $6)
+                ORDER BY sort_time DESC, p.uri DESC
+                LIMIT $4
+            )
             SELECT
                 p.uri, p.did, p.rkey, p.cid, p.isrc, p.duration, p.track_name, p.played_time,
-                p.processed_time, p.release_mbid, p.release_name, p.recording_mbid,
+                p.sort_time AS "processed_time?", p.release_mbid, p.release_name, p.recording_mbid,
                 p.submission_client_agent, p.music_service_base_domain, p.origin_url,
                 profile.did AS "profile_did?", profile.handle AS profile_handle,
                 profile.display_name AS profile_display_name, profile.avatar AS profile_avatar,
@@ -136,23 +154,22 @@ impl FeedPlayRepo for PgDataSource {
                   ) FILTER (WHERE ptae.artist_name IS NOT NULL),
                   '[]'
                 ) AS artists
-            FROM plays p
+            FROM page p
             LEFT JOIN profiles profile ON p.did = profile.did
             LEFT JOIN play_to_artists_extended as ptae ON p.uri = ptae.play_uri
             LEFT JOIN artists_extended as ae ON ptae.artist_id = ae.id
-            WHERE p.did = $1
-              AND ($2::timestamptz IS NULL OR (p.processed_time, p.uri) < ($2, $3))
             GROUP BY p.uri, p.did, p.rkey, p.cid, p.isrc, p.duration, p.track_name, p.played_time,
-                     p.processed_time, p.release_mbid, p.release_name, p.recording_mbid,
+                     p.sort_time, p.release_mbid, p.release_name, p.recording_mbid,
                      p.submission_client_agent, p.music_service_base_domain, p.origin_url,
                      profile.did, profile.handle, profile.display_name, profile.avatar
-            ORDER BY p.processed_time DESC, p.uri DESC
-            LIMIT $4
+            ORDER BY p.sort_time DESC, p.uri DESC
             "#,
             author_did,
             cursor_time,
             cursor.as_ref().map(|cursor| cursor.uri.as_str()),
-            query_limit
+            query_limit,
+            q,
+            linked
         )
         .fetch_all(&self.db)
         .await?;

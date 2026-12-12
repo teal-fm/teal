@@ -1,0 +1,81 @@
+{
+  "lexicon": 1,
+  "id": "fm.teal.music.getListeners",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Rank listeners for an album by release MBID, or a song by recording MBID across releases. Unlinked songs use track and artist names together.",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "mbid": {
+            "type": "string",
+            "format": "uri",
+            "description": "Release or recording ID as mbid:<uuid>."
+          },
+          "name": {
+            "type": "string",
+            "description": "Title of an unlinked track."
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "all",
+              "30days",
+              "7days"
+            ],
+            "default": "all",
+            "description": "Time period for the leaderboard"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50,
+            "description": "Number of listeners to return"
+          },
+          "cursor": {
+            "type": "string",
+            "description": "Pagination cursor"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "album",
+              "track"
+            ]
+          },
+          "artist": {
+            "type": "string",
+            "description": "Artist name for an unlinked track."
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "listeners"
+          ],
+          "properties": {
+            "listeners": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "fm.teal.music.defs#artistListenerView"
+              }
+            },
+            "cursor": {
+              "type": "string",
+              "description": "Next page cursor"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -7,7 +7,9 @@
       "type": "query",
       "parameters": {
         "type": "params",
-        "required": ["authorDID"],
+        "required": [
+          "authorDID"
+        ],
         "properties": {
           "authorDID": {
             "type": "string",
@@ -21,6 +23,14 @@
           "limit": {
             "type": "integer",
             "description": "The upper limit of tracks to get per request. Default is 20, max is 50."
+          },
+          "q": {
+            "type": "string",
+            "description": "Literal substring of a track, artist, or album name."
+          },
+          "linked": {
+            "type": "boolean",
+            "description": "Filter by presence of a MusicBrainz recording ID."
           }
         }
       },
@@ -28,7 +38,9 @@
         "encoding": "application/json",
         "schema": {
           "type": "object",
-          "required": ["plays"],
+          "required": [
+            "plays"
+          ],
           "properties": {
             "plays": {
               "type": "array",

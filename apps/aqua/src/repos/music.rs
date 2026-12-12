@@ -40,8 +40,14 @@ pub enum ArtistListenersPeriod {
     SevenDays,
 }
 
+pub enum ListenerTarget {
+    Album(Uuid),
+    Recording(Uuid),
+    Unlinked { title: String, artist: String },
+}
+
 impl ArtistListenersPeriod {
-    fn parse(period: Option<&str>) -> anyhow::Result<Self> {
+    pub(crate) fn parse(period: Option<&str>) -> anyhow::Result<Self> {
         match period.unwrap_or("all") {
             "all" => Ok(Self::All),
             "30days" => Ok(Self::ThirtyDays),
@@ -72,6 +78,13 @@ pub trait MusicRepo: Send + Sync {
         mbid: Option<&str>,
         name: Option<&str>,
         period: Option<&str>,
+        limit: Option<i32>,
+        cursor: Option<&str>,
+    ) -> anyhow::Result<ArtistListenersPage>;
+    async fn get_listeners(
+        &self,
+        target: ListenerTarget,
+        period: ArtistListenersPeriod,
         limit: Option<i32>,
         cursor: Option<&str>,
     ) -> anyhow::Result<ArtistListenersPage>;
@@ -653,6 +666,65 @@ impl MusicRepo for PgDataSource {
             } else {
                 None
             },
+        })
+    }
+
+    async fn get_listeners(
+        &self,
+        target: ListenerTarget,
+        period: ArtistListenersPeriod,
+        limit: Option<i32>,
+        cursor: Option<&str>,
+    ) -> anyhow::Result<ArtistListenersPage> {
+        let (release, recording, title, artist) = match target {
+            ListenerTarget::Album(id) => (Some(id), None, None, None),
+            ListenerTarget::Recording(id) => (None, Some(id), None, None),
+            ListenerTarget::Unlinked { title, artist } => (None, None, Some(title), Some(artist)),
+        };
+        let days: Option<i32> = match period {
+            ArtistListenersPeriod::All => None,
+            ArtistListenersPeriod::SevenDays => Some(7),
+            ArtistListenersPeriod::ThirtyDays => Some(30),
+        };
+        let limit = i64::from(limit.unwrap_or(50).clamp(1, 100));
+        let offset = decode_offset_cursor(cursor)?;
+        let rows = sqlx::query!(
+            r#"
+            WITH ranked AS (
+                SELECT p.did, count(*) AS play_count
+                FROM plays p
+                WHERE (p.release_mbid = $1 OR p.recording_mbid = $2 OR
+                    ($3::text IS NOT NULL AND p.recording_mbid IS NULL AND lower(p.track_name) = lower($3)
+                     AND EXISTS (SELECT 1 FROM play_to_artists_extended a WHERE a.play_uri = p.uri
+                                 AND lower(a.artist_name) = lower($4))))
+                  AND ($5::int IS NULL OR p.played_time >= now() - make_interval(days => $5))
+                GROUP BY p.did
+                ORDER BY play_count DESC, p.did
+                LIMIT $6 OFFSET $7
+            )
+            SELECT r.did, r.play_count AS "play_count!", prof.handle, prof.display_name, prof.avatar
+            FROM ranked r LEFT JOIN profiles prof ON prof.did = r.did
+            ORDER BY r.play_count DESC, r.did
+            "#,
+            release, recording, title, artist, days, limit+1, offset
+        ).fetch_all(&self.db).await?;
+        let has_more = rows.len() > limit as usize;
+        let listeners = rows
+            .into_iter()
+            .take(limit as usize)
+            .filter_map(|r| {
+                Some(ArtistListenerView {
+                    actor: mini_profile(Some(r.did), r.handle, r.display_name, r.avatar)?,
+                    play_count: r.play_count,
+                    extra_data: Default::default(),
+                })
+            })
+            .collect();
+        Ok(ArtistListenersPage {
+            listeners,
+            cursor: has_more
+                .then(|| encode_offset_cursor(offset + limit))
+                .transpose()?,
         })
     }
 

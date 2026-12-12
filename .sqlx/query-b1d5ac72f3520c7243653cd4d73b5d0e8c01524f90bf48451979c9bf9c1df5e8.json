@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH ranked AS (\n                SELECT p.did, count(*) AS play_count\n                FROM plays p\n                WHERE (p.release_mbid = $1 OR p.recording_mbid = $2 OR\n                    ($3::text IS NOT NULL AND p.recording_mbid IS NULL AND lower(p.track_name) = lower($3)\n                     AND EXISTS (SELECT 1 FROM play_to_artists_extended a WHERE a.play_uri = p.uri\n                                 AND lower(a.artist_name) = lower($4))))\n                  AND ($5::int IS NULL OR p.played_time >= now() - make_interval(days => $5))\n                GROUP BY p.did\n                ORDER BY play_count DESC, p.did\n                LIMIT $6 OFFSET $7\n            )\n            SELECT r.did, r.play_count AS \"play_count!\", prof.handle, prof.display_name, prof.avatar\n            FROM ranked r LEFT JOIN profiles prof ON prof.did = r.did\n            ORDER BY r.play_count DESC, r.did\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "did",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "play_count!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "handle",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "avatar",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Int4",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "b1d5ac72f3520c7243653cd4d73b5d0e8c01524f90bf48451979c9bf9c1df5e8"
+}

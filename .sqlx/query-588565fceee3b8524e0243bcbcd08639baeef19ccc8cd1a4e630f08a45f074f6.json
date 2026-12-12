@@ -1,0 +1,163 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                share.did AS \"reposted_by?\",\n                p.uri, p.cid, p.did, p.text, p.track, p.reply_root_uri, p.reply_parent_uri,\n                p.reply_root_cid, p.reply_parent_cid, p.facets, p.langs, p.tags, p.created_at,\n                profile.did AS \"profile_did?\",\n                profile.handle AS profile_handle,\n                profile.display_name AS profile_display_name,\n                profile.avatar AS profile_avatar,\n                COALESCE(c.like_count, 0) AS \"like_count!\",\n                COALESCE(c.repost_count, 0) AS \"repost_count!\",\n                COALESCE(c.reply_count, 0) AS \"reply_count!\",\n                (\n                    SELECT l.uri\n                    FROM social_likes l\n                    WHERE l.subject_uri = p.uri AND l.did = $4\n                    LIMIT 1\n                ) AS viewer_like,\n                (\n                    SELECT r.uri\n                    FROM social_reposts r\n                    WHERE r.subject_uri = p.uri AND r.did = $4\n                    LIMIT 1\n                ) AS viewer_repost\n            FROM social_posts p\n            LEFT JOIN profiles profile ON p.did = profile.did\n            LEFT JOIN social_subject_counts c ON p.uri = c.subject_uri\n            LEFT JOIN LATERAL (\n                SELECT r.did, r.created_at FROM social_reposts r\n                WHERE $6 = 'feed' AND $7::text IS NULL AND r.subject_uri = p.uri\n                  AND ($5::text IS NULL OR r.did = $5)\n                ORDER BY r.created_at DESC, r.uri DESC LIMIT 1\n            ) share ON true\n            CROSS JOIN LATERAL (\n                SELECT coalesce(nullif(p.track->>'recordingMbId',''),nullif(p.track->>'trackMbId','')) AS recording\n            ) identity\n            CROSS JOIN LATERAL (\n                SELECT EXISTS (\n                    SELECT 1 FROM jsonb_array_elements(\n                        CASE WHEN jsonb_typeof(p.track->'artists') = 'array' AND p.track->'artists' <> '[]'::jsonb\n                             THEN p.track->'artists'\n                             WHEN jsonb_typeof(p.track->'artistNames') = 'array' THEN p.track->'artistNames'\n                             ELSE '[]'::jsonb END\n                    ) WITH ORDINALITY AS credits(value, n)\n                    CROSS JOIN LATERAL (SELECT\n                        coalesce(value->>'artistName',value->>'name',value #>> '{}') AS artist_name,\n                        coalesce(value->>'artistMbId',value->>'mbid',\n                            CASE WHEN jsonb_typeof(value)='string' THEN p.track->'artistMbIds'->>(n::int-1) END) AS artist_id\n                    ) details\n                    WHERE CASE WHEN $7 = 'artist' AND $8::text IS NOT NULL AND nullif(artist_id,'') IS NOT NULL\n                         THEN replace(lower(artist_id),'mbid:','') = $8\n                         ELSE lower(artist_name) = lower(CASE WHEN $7 = 'artist' THEN $9::text ELSE $10::text END) END\n                ) AS matches\n            ) credit\n            WHERE CASE $6\n                WHEN 'post' THEN p.uri = $3\n                WHEN 'replies' THEN p.reply_parent_uri = $3\n                ELSE p.reply_parent_uri IS NULL AND ($5 IS NULL OR p.did = $5 OR share.did IS NOT NULL)\n            END\n            AND ($7 IS NULL OR (\n                CASE $7\n                  WHEN 'album' THEN\n                    CASE WHEN $8::text IS NOT NULL AND nullif(p.track->>'releaseMbId','') IS NOT NULL\n                      THEN replace(lower(p.track->>'releaseMbId'),'mbid:','') = $8\n                      ELSE lower(p.track->>'releaseName') = lower($9) AND credit.matches END\n                  WHEN 'track' THEN\n                    CASE WHEN $8 IS NOT NULL AND identity.recording IS NOT NULL\n                      THEN replace(lower(identity.recording),'mbid:','') = $8\n                      ELSE lower(p.track->>'trackName') = lower($9) AND credit.matches END\n                  ELSE credit.matches\n                END\n            ))\n            ORDER BY CASE WHEN $6 = 'replies' THEN p.created_at END ASC,\n                     greatest(p.created_at, share.created_at) DESC, p.uri DESC\n            LIMIT $1 OFFSET $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "reposted_by?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "uri",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "cid",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "did",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "text",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "track",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 6,
+        "name": "reply_root_uri",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "reply_parent_uri",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "reply_root_cid",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "reply_parent_cid",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "facets",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 11,
+        "name": "langs",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 12,
+        "name": "tags",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 13,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 14,
+        "name": "profile_did?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 15,
+        "name": "profile_handle",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 16,
+        "name": "profile_display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 17,
+        "name": "profile_avatar",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 18,
+        "name": "like_count!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 19,
+        "name": "repost_count!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 20,
+        "name": "reply_count!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 21,
+        "name": "viewer_like",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 22,
+        "name": "viewer_repost",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "588565fceee3b8524e0243bcbcd08639baeef19ccc8cd1a4e630f08a45f074f6"
+}

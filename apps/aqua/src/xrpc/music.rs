@@ -6,7 +6,13 @@ use types::fm_teal::music::get_artist::GetArtistOutput;
 use types::fm_teal::music::get_artist_listeners::GetArtistListenersOutput;
 use types::fm_teal::music::get_release_group::GetReleaseGroupOutput;
 
-use crate::ctx::Context;
+use crate::{
+    ctx::Context,
+    repos::{
+        listening::parse_mbid,
+        music::{ArtistListenersPeriod, ListenerTarget},
+    },
+};
 
 pub fn music_routes() -> axum::Router {
     axum::Router::new()
@@ -15,6 +21,7 @@ pub fn music_routes() -> axum::Router {
             "/fm.teal.music.getArtistListeners",
             get(get_artist_listeners),
         )
+        .route("/fm.teal.music.getListeners", get(get_listeners))
         .route("/fm.teal.music.getAlbum", get(get_album))
         .route("/fm.teal.music.getReleaseGroup", get(get_release_group))
 }
@@ -159,4 +166,50 @@ pub async fn get_release_group(
             ))
         }
     }
+}
+
+#[derive(Deserialize)]
+pub struct ListenersQuery {
+    kind: String,
+    artist: Option<String>,
+    mbid: Option<String>,
+    name: Option<String>,
+    limit: Option<i32>,
+    period: Option<String>,
+    cursor: Option<String>,
+}
+
+async fn get_listeners(
+    Extension(ctx): Extension<Context>,
+    axum::extract::Query(query): axum::extract::Query<ListenersQuery>,
+) -> Result<impl IntoResponse, (StatusCode, &'static str)> {
+    let page = query;
+    let period = ArtistListenersPeriod::parse(page.period.as_deref())
+        .map_err(|_| (StatusCode::BAD_REQUEST, "Invalid period"))?;
+    let target = match (page.kind.as_str(), parse_mbid(page.mbid.as_deref())) {
+        ("album", Some(id)) => ListenerTarget::Album(id),
+        ("track", Some(id)) => ListenerTarget::Recording(id),
+        ("track", None) if page.mbid.is_none() => {
+            let title = page.name.unwrap_or_default();
+            let artist = page.artist.unwrap_or_default();
+            if title.trim().is_empty() || artist.trim().is_empty() {
+                return Err((StatusCode::BAD_REQUEST, "Track and artist required"));
+            }
+            ListenerTarget::Unlinked { title, artist }
+        }
+        _ => return Err((StatusCode::BAD_REQUEST, "Invalid music target")),
+    };
+    let result = ctx
+        .db
+        .get_listeners(target, period, page.limit, page.cursor.as_deref())
+        .await
+        .map_err(|error| {
+            tracing::warn!(%error, "Listener lookup failed");
+            (StatusCode::INTERNAL_SERVER_ERROR, "Listener lookup failed")
+        })?;
+    Ok(axum::Json(GetArtistListenersOutput {
+        extra_data: Default::default(),
+        listeners: result.listeners.into_static(),
+        cursor: result.cursor.map(Into::into),
+    }))
 }

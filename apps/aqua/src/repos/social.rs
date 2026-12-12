@@ -4,7 +4,7 @@ use serde_json::Value;
 use types::fm_teal::actor::MiniProfileView;
 
 use super::{
-    listening::{mini_profiles, parse_mbid, ListeningRepo, ReactionSummary},
+    listening::{ListeningRepo, ReactionSummary, mini_profiles, parse_mbid},
     mini_profile,
     pg::PgDataSource,
     time_to_chrono_utc, utc_to_atrium_datetime,
@@ -16,6 +16,7 @@ pub struct SocialPostView {
     pub uri: String,
     pub cid: String,
     pub author_did: String,
+    pub reposted_by: Option<String>,
     pub author: Option<MiniProfileView>,
     pub text: String,
     pub track: Value,
@@ -127,6 +128,7 @@ pub struct Page<T> {
 
 #[derive(sqlx::FromRow)]
 struct PostRow {
+    reposted_by: Option<String>,
     uri: String,
     cid: String,
     did: String,
@@ -175,6 +177,23 @@ fn dt(value: time::OffsetDateTime) -> jacquard_common::types::string::Datetime {
     utc_to_atrium_datetime(time_to_chrono_utc(value))
 }
 
+#[derive(Default)]
+pub struct MusicFilter {
+    pub kind: Option<String>,
+    pub mbid: Option<String>,
+    pub name: Option<String>,
+    pub artist: Option<String>,
+}
+
+enum PostSelection<'a> {
+    Feed {
+        actor: Option<&'a str>,
+        music: MusicFilter,
+    },
+    Single(&'a str),
+    Replies(&'a str),
+}
+
 #[async_trait]
 pub trait SocialRepo {
     async fn get_social_feed(
@@ -183,6 +202,7 @@ pub trait SocialRepo {
         cursor: Option<&str>,
         viewer: Option<&str>,
         actor: Option<&str>,
+        music: MusicFilter,
     ) -> anyhow::Result<Page<SocialPostView>>;
     async fn get_post(
         &self,
@@ -247,6 +267,7 @@ impl SocialRepo for PgDataSource {
         cursor: Option<&str>,
         viewer: Option<&str>,
         actor: Option<&str>,
+        music: MusicFilter,
     ) -> anyhow::Result<Page<SocialPostView>> {
         let limit = normalize_limit(limit);
         let offset = decode_offset(cursor)?;
@@ -256,12 +277,13 @@ impl SocialRepo for PgDataSource {
         };
         let rows = fetch_posts(
             self,
-            "WHERE p.reply_parent_uri IS NULL AND ($5::text IS NULL OR p.did = $5) ORDER BY p.created_at DESC LIMIT $1 OFFSET $2",
+            PostSelection::Feed {
+                actor: actor_did.as_deref(),
+                music,
+            },
             limit,
             offset,
-            None,
             viewer,
-            actor_did.as_deref(),
         )
         .await?;
         let cursor = page_cursor(&rows, limit, offset)?;
@@ -275,16 +297,7 @@ impl SocialRepo for PgDataSource {
         uri: &str,
         viewer: Option<&str>,
     ) -> anyhow::Result<Option<SocialPostView>> {
-        let rows = fetch_posts(
-            self,
-            "WHERE p.uri = $3 LIMIT 1",
-            1,
-            0,
-            Some(uri),
-            viewer,
-            None,
-        )
-        .await?;
+        let rows = fetch_posts(self, PostSelection::Single(uri), 1, 0, viewer).await?;
         let mut items: Vec<SocialPostView> = rows.into_iter().take(1).collect();
         enrich_posts(self, &mut items, viewer).await?;
         Ok(items.into_iter().next())
@@ -299,16 +312,7 @@ impl SocialRepo for PgDataSource {
     ) -> anyhow::Result<Page<SocialPostView>> {
         let limit = normalize_limit(limit);
         let offset = decode_offset(cursor)?;
-        let rows = fetch_posts(
-            self,
-            "WHERE p.reply_parent_uri = $3 ORDER BY p.created_at ASC LIMIT $1 OFFSET $2",
-            limit,
-            offset,
-            Some(uri),
-            viewer,
-            None,
-        )
-        .await?;
+        let rows = fetch_posts(self, PostSelection::Replies(uri), limit, offset, viewer).await?;
         let cursor = page_cursor(&rows, limit, offset)?;
         let mut items: Vec<SocialPostView> = rows.into_iter().take(limit as usize).collect();
         enrich_posts(self, &mut items, viewer).await?;
@@ -571,25 +575,31 @@ impl SocialRepo for PgDataSource {
 
 async fn fetch_posts(
     repo: &PgDataSource,
-    clause: &str,
+    selection: PostSelection<'_>,
     limit: i64,
     offset: i64,
-    uri: Option<&str>,
     viewer: Option<&str>,
-    actor: Option<&str>,
 ) -> anyhow::Result<Vec<SocialPostView>> {
-    let sql = format!(
+    let (mode, uri, actor, music) = match selection {
+        PostSelection::Feed { actor, music } => ("feed", None, actor, music),
+        PostSelection::Single(uri) => ("post", Some(uri), None, MusicFilter::default()),
+        PostSelection::Replies(uri) => ("replies", Some(uri), None, MusicFilter::default()),
+    };
+    // Only feed pages include reposts. Collapse them by subject so a popular
+    // song still has one conversation, attributed to the most recent sharer.
+    let rows = sqlx::query_as!(PostRow,
         r#"
             SELECT
+                share.did AS "reposted_by?",
                 p.uri, p.cid, p.did, p.text, p.track, p.reply_root_uri, p.reply_parent_uri,
                 p.reply_root_cid, p.reply_parent_cid, p.facets, p.langs, p.tags, p.created_at,
-                profile.did AS profile_did,
+                profile.did AS "profile_did?",
                 profile.handle AS profile_handle,
                 profile.display_name AS profile_display_name,
                 profile.avatar AS profile_avatar,
-                COALESCE(c.like_count, 0) AS like_count,
-                COALESCE(c.repost_count, 0) AS repost_count,
-                COALESCE(c.reply_count, 0) AS reply_count,
+                COALESCE(c.like_count, 0) AS "like_count!",
+                COALESCE(c.repost_count, 0) AS "repost_count!",
+                COALESCE(c.reply_count, 0) AS "reply_count!",
                 (
                     SELECT l.uri
                     FROM social_likes l
@@ -605,15 +615,57 @@ async fn fetch_posts(
             FROM social_posts p
             LEFT JOIN profiles profile ON p.did = profile.did
             LEFT JOIN social_subject_counts c ON p.uri = c.subject_uri
-            {clause}
-        "#
-    );
-    let rows = sqlx::query_as::<_, PostRow>(&sql)
-        .bind(limit + 1)
-        .bind(offset)
-        .bind(uri)
-        .bind(viewer)
-        .bind(actor)
+            LEFT JOIN LATERAL (
+                SELECT r.did, r.created_at FROM social_reposts r
+                WHERE $6 = 'feed' AND $7::text IS NULL AND r.subject_uri = p.uri
+                  AND ($5::text IS NULL OR r.did = $5)
+                ORDER BY r.created_at DESC, r.uri DESC LIMIT 1
+            ) share ON true
+            CROSS JOIN LATERAL (
+                SELECT coalesce(nullif(p.track->>'recordingMbId',''),nullif(p.track->>'trackMbId','')) AS recording
+            ) identity
+            CROSS JOIN LATERAL (
+                SELECT EXISTS (
+                    SELECT 1 FROM jsonb_array_elements(
+                        CASE WHEN jsonb_typeof(p.track->'artists') = 'array' AND p.track->'artists' <> '[]'::jsonb
+                             THEN p.track->'artists'
+                             WHEN jsonb_typeof(p.track->'artistNames') = 'array' THEN p.track->'artistNames'
+                             ELSE '[]'::jsonb END
+                    ) WITH ORDINALITY AS credits(value, n)
+                    CROSS JOIN LATERAL (SELECT
+                        coalesce(value->>'artistName',value->>'name',value #>> '{}') AS artist_name,
+                        coalesce(value->>'artistMbId',value->>'mbid',
+                            CASE WHEN jsonb_typeof(value)='string' THEN p.track->'artistMbIds'->>(n::int-1) END) AS artist_id
+                    ) details
+                    WHERE CASE WHEN $7 = 'artist' AND $8::text IS NOT NULL AND nullif(artist_id,'') IS NOT NULL
+                         THEN replace(lower(artist_id),'mbid:','') = $8
+                         ELSE lower(artist_name) = lower(CASE WHEN $7 = 'artist' THEN $9::text ELSE $10::text END) END
+                ) AS matches
+            ) credit
+            WHERE CASE $6
+                WHEN 'post' THEN p.uri = $3
+                WHEN 'replies' THEN p.reply_parent_uri = $3
+                ELSE p.reply_parent_uri IS NULL AND ($5 IS NULL OR p.did = $5 OR share.did IS NOT NULL)
+            END
+            AND ($7 IS NULL OR (
+                CASE $7
+                  WHEN 'album' THEN
+                    CASE WHEN $8::text IS NOT NULL AND nullif(p.track->>'releaseMbId','') IS NOT NULL
+                      THEN replace(lower(p.track->>'releaseMbId'),'mbid:','') = $8
+                      ELSE lower(p.track->>'releaseName') = lower($9) AND credit.matches END
+                  WHEN 'track' THEN
+                    CASE WHEN $8 IS NOT NULL AND identity.recording IS NOT NULL
+                      THEN replace(lower(identity.recording),'mbid:','') = $8
+                      ELSE lower(p.track->>'trackName') = lower($9) AND credit.matches END
+                  ELSE credit.matches
+                END
+            ))
+            ORDER BY CASE WHEN $6 = 'replies' THEN p.created_at END ASC,
+                     greatest(p.created_at, share.created_at) DESC, p.uri DESC
+            LIMIT $1 OFFSET $2
+        "#,
+        limit+1, offset, uri, viewer, actor, mode, music.kind, music.mbid, music.name, music.artist
+    )
         .fetch_all(&repo.db)
         .await?;
 
@@ -623,6 +675,7 @@ async fn fetch_posts(
             uri: row.uri,
             cid: row.cid,
             author_did: row.did,
+            reposted_by: row.reposted_by,
             text: row.text,
             track: row.track,
             reply_root_uri: row.reply_root_uri,
@@ -891,7 +944,10 @@ async fn fetch_badges(
         .collect())
 }
 
-pub(crate) async fn resolve_actor_to_did(repo: &PgDataSource, actor: &str) -> anyhow::Result<String> {
+pub(crate) async fn resolve_actor_to_did(
+    repo: &PgDataSource,
+    actor: &str,
+) -> anyhow::Result<String> {
     if actor.starts_with("did:") {
         return Ok(actor.to_string());
     }
@@ -918,5 +974,93 @@ mod tests {
         assert_eq!(normalize_limit(None), 50);
         assert_eq!(normalize_limit(Some(0)), 1);
         assert_eq!(normalize_limit(Some(250)), 100);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires DATABASE_URL pointing at migrated Postgres"]
+    async fn filters_music_before_paging_and_attributes_reposts() -> anyhow::Result<()> {
+        use super::{MusicFilter, PgDataSource, SocialRepo};
+        use serde_json::json;
+        use sqlx::{Postgres, QueryBuilder, postgres::PgPoolOptions};
+
+        // A private connection shadows the two public tables for the duration of the test.
+        let pool = PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&std::env::var("DATABASE_URL")?)
+            .await?;
+        let repo = PgDataSource::new(pool.clone());
+        for table in ["social_posts", "social_reposts"] {
+            QueryBuilder::<Postgres>::new(format!(
+                "CREATE TEMP TABLE {table} (LIKE public.{table} INCLUDING DEFAULTS)"
+            ))
+            .build()
+            .execute(&pool)
+            .await?;
+        }
+        let artist = "11111111-1111-1111-1111-111111111111";
+        let recording = "22222222-2222-2222-2222-222222222222";
+        let release = "33333333-3333-3333-3333-333333333333";
+        let tracks = [
+            json!({"trackName":"One", "recordingMbId":format!("mbid:{recording}"),
+                "releaseMbId":release,"artists":[{"artistName":"Alias","artistMbId":artist}]}),
+            json!({"trackName":"One","artistNames":["Band"],"releaseName":"Album"}),
+            json!({"trackName":"One","artistNames":["Other band"],"releaseName":"Album"}),
+            json!({"trackName":"One","recordingMbId":release, "releaseMbId":recording,
+                "artists":[{"artistName":"Band","artistMbId":release}], "releaseName":"Album"}),
+        ];
+        let mut insert = QueryBuilder::<Postgres>::new(
+            "INSERT INTO social_posts (uri, did, rkey, cid, text, track, created_at, record) ",
+        );
+        insert.push_values(tracks.iter().enumerate(), |mut b, (i, track)| {
+            b.push_bind(format!("post-{i}"))
+                .push_bind("did:plc:writer")
+                .push_bind(i.to_string())
+                .push_bind("cid")
+                .push_bind("text")
+                .push_bind(track)
+                .push("now()")
+                .push("'{}'");
+        });
+        insert.build().execute(&pool).await?;
+        QueryBuilder::<Postgres>::new(
+            "INSERT INTO social_reposts (uri,did,rkey,cid,subject_uri,subject_cid,created_at,record)
+             VALUES ('share','did:plc:fan','1','cid','post-0','cid',now(),'{}')"
+        ).build().execute(&pool).await?;
+
+        for (kind, id, name) in [
+            ("artist", artist, "Band"),
+            ("track", recording, "One"),
+            ("album", release, "Album"),
+        ] {
+            let filter = || MusicFilter {
+                kind: Some(kind.into()),
+                mbid: Some(id.into()),
+                name: Some(name.into()),
+                artist: Some("Band".into()),
+            };
+            let page = repo
+                .get_social_feed(Some(1), None, None, None, filter())
+                .await?;
+            assert_eq!(page.items[0].uri, "post-1");
+            let cursor = page.cursor.as_deref().expect("second page");
+            let next = repo
+                .get_social_feed(Some(1), Some(cursor), None, None, filter())
+                .await?;
+            assert_eq!(next.items[0].uri, "post-0");
+            assert!(next.cursor.is_none());
+        }
+        let page = repo
+            .get_social_feed(
+                None,
+                None,
+                None,
+                Some("did:plc:fan"),
+                MusicFilter::default(),
+            )
+            .await?;
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.items[0].reposted_by.as_deref(), Some("did:plc:fan"));
+        assert_eq!(page.items[0].author_did, "did:plc:writer");
+        Ok(())
     }
 }

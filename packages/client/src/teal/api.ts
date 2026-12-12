@@ -79,6 +79,7 @@ export type SocialNotificationView = {
 };
 
 export type SocialPostView = {
+  repostedBy?: string;
   uri: string;
   cid: string;
   authorDid: string;
@@ -273,11 +274,14 @@ export function getLatestPlays(limit = 50, cursor?: string) {
   );
 }
 
-export function getActorFeed(authorDID: string, limit = 30, cursor?: string) {
+export type HistoryFilter = { q?: string; linked?: "true" | "false" };
+
+export function getActorFeed(authorDID: string, limit = 30, cursor?: string, filter?: HistoryFilter) {
   return getXrpc<{ plays: PlayView[]; cursor?: string }>(
     "fm.teal.feed.getActorFeed",
     {
       authorDID,
+      ...filter,
       limit,
       cursor,
     },
@@ -414,15 +418,27 @@ export function getSearchResults(q: string, limit = 8, actor?: string) {
   });
 }
 
+export type MusicTarget =
+  | { kind: "artist"; mbid?: string; name: string }
+  | { kind: "album"; mbid: string; artist: string; name: string }
+  | { kind: "track"; mbid?: string; artist: string; name: string };
+
+export function getMusicListeners(target: Exclude<MusicTarget, { kind: "artist" }>, period: ArtistListenerPeriod, cursor?: string) {
+  return getXrpc<{ listeners: ArtistListenerView[]; cursor?: string }>(
+    "fm.teal.music.getListeners", { ...target, period, limit: 5, cursor },
+  );
+}
+
 export function getSocialFeed(
   limit = 30,
   cursor?: string,
   viewer?: string,
   actor?: string,
+  target?: MusicTarget,
 ) {
   return getXrpc<{ items: SocialPostView[]; cursor?: string }>(
     "fm.teal.feed.social.getFeed",
-    { limit, cursor, viewer, actor },
+    { limit, cursor, viewer, actor, ...target },
   );
 }
 
