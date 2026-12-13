@@ -35,7 +35,7 @@ function SearchBox() {
   return (
     <form
       role="search"
-      className="hidden h-10 w-full max-w-[295px] items-center gap-2 rounded-full border border-hair bg-ground px-3.5 text-ink-2 focus-within:border-tint nav:flex"
+      className="hidden h-10 min-w-0 w-full max-w-[295px] items-center gap-2 rounded-full border border-hair bg-ground px-3.5 text-ink-2 focus-within:border-tint min-[1180px]:flex"
       onSubmit={(event) => {
         event.preventDefault();
         const term = ref.current?.value.trim();
@@ -81,7 +81,7 @@ export function Nav() {
             <path d="M8 19v3m6-9v14m6-19v24m6-18v12m6-8v4" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" />
           </svg>
           <span>
-            teal<span className="text-tint">.fm</span>
+            teal<span className="text-tint max-[360px]:hidden">.fm</span>
           </span>
         </A>
         <nav
@@ -103,7 +103,14 @@ export function Nav() {
             </A>
           ))}
         </nav>
-        {path !== "/search" ? <SearchBox /> : null}
+        {path !== "/search" ? (
+          <>
+            <SearchBox />
+            <A href="/search" aria-label="Search music and people" className="hidden rounded-full p-2 text-ink-2 hover:bg-fill nav:block min-[1180px]:hidden">
+              <Search size={20} />
+            </A>
+          </>
+        ) : null}
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {viewer ? (
             <>

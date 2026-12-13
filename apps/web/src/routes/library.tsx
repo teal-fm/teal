@@ -90,6 +90,9 @@ function LibraryTools({ did }: { did: string }) {
 
 function History({ did, filter }: { did: string; filter: HistoryFilter }) {
   const { query, plays, syncing } = usePlaysWithPending(did, true, filter);
+  // Fetching all matches for a bulk edit shouldn't mount thousands of covers.
+  const [visibleCount, setVisibleCount] = useState(30);
+  const shown = plays.slice(0, visibleCount);
   const [selected, setSelected] = useState(new Set<string>());
   const [editing, setEditing] = useState<{ mode: EditMode; selected: LibraryPlay[] }>();
   const [notice, setNotice] = useState("");
@@ -103,10 +106,17 @@ function History({ did, filter }: { did: string; filter: HistoryFilter }) {
   );
   const editable = plays.filter((play): play is LibraryPlay => isEditablePlay(play, did) && !syncing.has(play.uri));
   const picked = editable.filter((play) => selected.has(play.rkey));
-  const all = !!editable.length && editable.length === picked.length;
+  const visibleKeys = shown.flatMap((play) => isEditablePlay(play, did) && !syncing.has(play.uri) ? [play.rkey] : []);
+  const all = !!visibleKeys.length && visibleKeys.every((key) => selected.has(key));
   const open = (mode: EditMode) => setEditing({ mode, selected: picked });
 
   const selectAll = async () => {
+    if (!query.hasNextPage) {
+      setSelected(new Set(editable.map((play) => play.rkey)));
+
+      return;
+    }
+
     cancel.current = false;
     setSelecting(true);
     setNotice("");
@@ -146,9 +156,9 @@ function History({ did, filter }: { did: string; filter: HistoryFilter }) {
             <input
               type="checkbox"
               className="size-4 accent-tint"
-              disabled={!editable.length || selecting}
+              disabled={!visibleKeys.length || selecting}
               checked={all}
-              onChange={() => setSelected(all ? new Set() : new Set(editable.map((p) => p.rkey)))}
+              onChange={() => setSelected(all ? new Set() : new Set([...selected, ...visibleKeys]))}
             />
             {picked.length ? `${picked.length} selected` : "Select shown"}
           </label>
@@ -162,7 +172,7 @@ function History({ did, filter }: { did: string; filter: HistoryFilter }) {
             >
               Loading {plays.length} · Stop
             </button>
-          ) : all && query.hasNextPage ? (
+          ) : all && (query.hasNextPage || picked.length < editable.length) ? (
             <button type="button" className="font-bold text-tint" onClick={selectAll}>
               Select all matches
             </button>
@@ -172,7 +182,7 @@ function History({ did, filter }: { did: string; filter: HistoryFilter }) {
               Clear
             </button>
           ) : null}
-          {!picked.length ? <span className="text-ink-2">{plays.length} shown</span> : null}
+          {!picked.length ? <span className="text-ink-2">{shown.length} shown</span> : null}
         </div>
         {picked.length ? (
           <ButtonRow className="gap-1">
@@ -223,7 +233,7 @@ function History({ did, filter }: { did: string; filter: HistoryFilter }) {
         />
       ) : (
         <Glass className="divide-y divide-hair">
-          {plays.map((play) => {
+          {shown.map((play) => {
             const key = play.rkey;
             const isSyncing = syncing.has(play.uri ?? "");
             const canEdit = isEditablePlay(play, did) && !isSyncing;
@@ -309,13 +319,17 @@ function History({ did, filter }: { did: string; filter: HistoryFilter }) {
         </Glass>
       )}
       {query.isError ? <ErrorNotice title="Some scrobbles didn’t load" onRetry={() => query.refetch()} /> : null}
-      {query.hasNextPage && !selecting ? (
+      {(query.hasNextPage || shown.length < plays.length) && !selecting ? (
         <Button
           className="self-center"
           label="Load more"
           variant="secondary"
           loading={query.isFetchingNextPage}
-          onClick={() => query.fetchNextPage()}
+          onClick={() => {
+            setVisibleCount((n) => n + 30);
+
+            if (shown.length === plays.length && query.hasNextPage) void query.fetchNextPage();
+          }}
         />
       ) : null}
       {editing ? (

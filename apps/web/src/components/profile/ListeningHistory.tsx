@@ -15,17 +15,18 @@ export function usePlaysWithPending(did: string, isSelf: boolean, filter?: Histo
   const pending = usePendingListens(isSelf ? did : null);
   const plays = useMemo(() => mergePendingListens(did, indexed, pending), [did, indexed, pending]);
 
-  const syncing = useMemo(
-    () =>
-      new Set<string>(
-        pending.flatMap(({ play: pendingPlay }) =>
-          pendingPlay.uri && !indexed.some((play) => play.uri === pendingPlay.uri && play.cid === pendingPlay.cid)
-            ? [pendingPlay.uri]
-            : [],
-        ),
-      ),
-    [pending, indexed],
-  );
+  const syncing = useMemo(() => {
+    const waiting = new Set<string>();
+
+    if (!pending.length) return waiting;
+    const versions = new Map(indexed.map((play) => [play.uri, play.cid]));
+
+    for (const { play } of pending) {
+      if (play.uri && versions.get(play.uri) !== play.cid) waiting.add(play.uri);
+    }
+
+    return waiting;
+  }, [pending, indexed]);
 
   useEffect(() => {
     if (isSelf) retireIndexedListens(did, indexed);

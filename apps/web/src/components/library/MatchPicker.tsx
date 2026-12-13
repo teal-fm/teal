@@ -11,7 +11,7 @@ import { Button, Cover, ErrorNotice, Field, Loading } from "~/ds";
 import { RecordingOption } from "~/components/log/SongLog";
 
 function FindRecording({ play, choice, onChoose }: { play: PlayView; choice?: PlayView; onChoose: (match: PlayView) => void }) {
-  const [fields, setFields] = useState({ track: play.trackName, artist: displayArtists(play), release: play.releaseName ?? "" });
+  const [fields, setFields] = useState({ track: play.trackName, artist: play.artists[0]?.artistName ?? "", release: play.releaseName ?? "" });
   const [search, setSearch] = useState(fields);
 
   const matches = useQuery({

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { $validate as validatePlay } from "@teal/lexicons/src/fm/teal/feed/play";
 import type { PlayView } from "@teal/lexicons/src/fm/teal/feed/defs";
@@ -38,6 +38,8 @@ export function EditSelection({
   const [review, setReview] = useState(mode === "delete");
   const [done, setDone] = useState<number | null>(null);
   const stop = useRef(false);
+  useEffect(() => () => { stop.current = true; }, []);
+
   const groups = useMemo(() => recordingGroups(selected), [selected]);
   const changes = bulkChangesFromText(artists, album, track);
   const targets = mode === "link" ? selected.filter((play) => choices.has(play.rkey)) : selected;
@@ -51,6 +53,7 @@ export function EditSelection({
 
   const save = async () => {
     if (!agent || agent.did !== did || busy || !valid || !review) return;
+    stop.current = false;
     setDone(0);
     const completed = new Set<string>();
     const records = new Map(targets.map((play) => [play.rkey, play]));

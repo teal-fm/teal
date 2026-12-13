@@ -73,7 +73,7 @@ export function Screen({ children, pageTitle, title, subtitle, actions, back, ra
           {back ? <BackButton /> : null}
           {title ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-[min(10rem,100%)] flex-1">
+              <div className="min-w-[min(8.75rem,100%)] flex-1">
                 <Heading level={1} onBackdrop>
                   {title}
                 </Heading>
