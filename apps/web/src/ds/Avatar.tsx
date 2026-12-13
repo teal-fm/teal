@@ -36,7 +36,7 @@ export function Avatar({
       >
         {/* The initial sits underneath, so a missing or broken image still shows who it is. */}
         <span className="font-semibold text-ink-2 select-none" style={{ fontSize: size * 0.4 }}>
-          {(name ?? "?").slice(0, 1).toUpperCase()}
+          {(Array.from(name ?? "")[0] ?? "?").toUpperCase()}
         </span>
         {uri && uri !== brokenUri ? (
           <img

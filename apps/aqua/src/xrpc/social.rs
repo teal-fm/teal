@@ -1,5 +1,11 @@
-use crate::{ctx::Context, repos::social::Page};
-use axum::{http::StatusCode, response::IntoResponse, routing::get, Extension};
+use crate::{
+    ctx::Context,
+    repos::{
+        listening::parse_mbid,
+        social::{MusicFilter, Page},
+    },
+};
+use axum::{Extension, http::StatusCode, response::IntoResponse, routing::get};
 use serde::{Deserialize, Serialize};
 
 pub fn social_routes() -> axum::Router {
@@ -31,6 +37,10 @@ pub struct PageQuery {
     pub cursor: Option<String>,
     pub viewer: Option<String>,
     pub actor: Option<String>,
+    pub kind: Option<String>,
+    pub mbid: Option<String>,
+    pub name: Option<String>,
+    pub artist: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -79,12 +89,35 @@ pub async fn get_feed(
     Extension(ctx): Extension<Context>,
     axum::extract::Query(query): axum::extract::Query<PageQuery>,
 ) -> Result<impl IntoResponse, (StatusCode, String)> {
+    let mbid = query
+        .mbid
+        .as_deref()
+        .map(|id| {
+            parse_mbid(Some(id))
+                .map(|id| id.to_string())
+                .ok_or_else(|| (StatusCode::BAD_REQUEST, "Invalid music ID".to_string()))
+        })
+        .transpose()?;
+    if let Some(kind) = query.kind.as_deref()
+        && (!matches!(kind, "track" | "artist" | "album")
+            || (mbid.is_none()
+                && (query.name.as_deref().is_none_or(str::is_empty)
+                    || (kind != "artist" && query.artist.as_deref().is_none_or(str::is_empty)))))
+    {
+        return Err((StatusCode::BAD_REQUEST, "Invalid music filter".to_string()));
+    }
     ctx.db
         .get_social_feed(
             query.limit,
             query.cursor.as_deref(),
             query.viewer.as_deref(),
             query.actor.as_deref(),
+            MusicFilter {
+                kind: query.kind,
+                mbid,
+                name: query.name,
+                artist: query.artist,
+            },
         )
         .await
         .map(PageResponse::from)

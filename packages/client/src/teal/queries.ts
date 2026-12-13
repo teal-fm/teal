@@ -1,4 +1,5 @@
 import {
+  infiniteQueryOptions,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -11,6 +12,7 @@ import {
   getReactions,
   getSocialFeed,
   getToday,
+  type MusicTarget,
   type ReactionSummary,
   type SocialPostView,
   type TodayView,
@@ -22,10 +24,13 @@ import {
   withViewerReaction,
   type ReactionSubject,
 } from "./reactions";
+import { togglePostAction, withPostAction, type PostAction } from "./postActions";
+import { matchesMusic, trackViewToPlayView } from "./social";
 import { FIRST_PAGE } from "../query";
 
 export const keys = {
   today: (viewer?: string) => ["today", viewer ?? null] as const,
+  musicPosts: (viewer: string | undefined, target: MusicTarget) => ["music-posts", viewer ?? null, target] as const,
   feed: (viewer?: string) => ["feed", viewer ?? null] as const,
   reactions: (subject: string, viewer?: string) => ["reactions", subject, viewer ?? null] as const,
 };
@@ -49,15 +54,17 @@ export function useTodayQuery() {
 
 type FeedPage = Awaited<ReturnType<typeof getSocialFeed>>;
 
-export function useFeedQuery() {
-  const viewer = useViewerDid();
-
-  return useInfiniteQuery({
+export function feedOptions(viewer?: string) {
+  return infiniteQueryOptions({
     queryKey: keys.feed(viewer),
     queryFn: ({ pageParam }) => getSocialFeed(20, pageParam, viewer),
     initialPageParam: FIRST_PAGE,
     getNextPageParam: (last: FeedPage) => last.cursor,
   });
+}
+
+export function useFeedQuery() {
+  return useInfiniteQuery(feedOptions(useViewerDid()));
 }
 
 /** Applies `update` to the reactions of `subjectUri` wherever it is cached. */
@@ -75,28 +82,7 @@ function patchReactions(
       ),
     },
   );
-  client.setQueryData<InfiniteData<FeedPage>>(keys.feed(viewer), (feed) =>
-    feed && {
-      ...feed,
-      pages: feed.pages.map((page) => ({
-        ...page,
-        items: page.items.map((post: SocialPostView) =>
-          post.uri === subjectUri
-            ? { ...post, reactions: update(post.reactions ?? []) }
-            : post,
-        ),
-      })),
-    },
-  );
-
-  const patchPost = (post: SocialPostView) =>
-    post.uri === subjectUri ? { ...post, reactions: update(post.reactions ?? []) } : post;
-
-  client.setQueriesData<InfiniteData<FeedPage>>({ queryKey: ["actor-posts"] }, (posts) =>
-    posts && { ...posts, pages: posts.pages.map((page) => ({ ...page, items: page.items.map(patchPost) })) },
-  );
-  client.setQueriesData<SocialPostView>({ queryKey: ["post", subjectUri] }, (post) => post && patchPost(post));
-  client.setQueriesData<SocialPostView[]>({ queryKey: ["replies"] }, (replies) => replies?.map(patchPost));
+  patchPostCopies(client, viewer, subjectUri, (post) => ({ ...post, reactions: update(post.reactions ?? []) }));
   client.setQueryData<ReactionSummary[]>(keys.reactions(subjectUri, viewer), (summaries) => summaries && update(summaries));
 }
 
@@ -164,7 +150,7 @@ export function useToggleReaction() {
 export function forgetPost(client: ReturnType<typeof useQueryClient>, uri: string, parentUri?: string) {
   const keep = (post: SocialPostView) => post.uri !== uri;
 
-  for (const key of [["feed"], ["actor-posts"]]) {
+  for (const key of [["feed"], ["actor-posts"], ["music-posts"]]) {
     client.setQueriesData<InfiniteData<FeedPage>>({ queryKey: key }, (pages) =>
       pages && { ...pages, pages: pages.pages.map((page) => ({ ...page, items: page.items.filter(keep) })) },
     );
@@ -172,6 +158,7 @@ export function forgetPost(client: ReturnType<typeof useQueryClient>, uri: strin
 
   client.setQueriesData<SocialPostView[]>({ queryKey: ["replies"] }, (replies) => replies?.filter(keep));
   client.removeQueries({ queryKey: ["post", uri] });
+  client.removeQueries({ queryKey: ["post-song", uri] });
 
   if (parentUri) bumpReplyCount(client, parentUri, -1);
 }
@@ -181,7 +168,7 @@ function bumpReplyCount(client: ReturnType<typeof useQueryClient>, uri: string, 
   const bump = (post: SocialPostView) => (post.uri === uri ? { ...post, replyCount: Math.max(0, post.replyCount + by) } : post);
   client.setQueriesData<SocialPostView>({ queryKey: ["post", uri] }, (post) => post && bump(post));
 
-  for (const key of [["feed"], ["actor-posts"]]) {
+  for (const key of [["feed"], ["actor-posts"], ["music-posts"]]) {
     client.setQueriesData<InfiniteData<FeedPage>>({ queryKey: key }, (pages) =>
       pages && { ...pages, pages: pages.pages.map((page) => ({ ...page, items: page.items.map(bump) })) },
     );
@@ -193,6 +180,10 @@ function bumpReplyCount(client: ReturnType<typeof useQueryClient>, uri: string, 
  * your feed and your profile's posts; a reply joins its thread and bumps the count.
  */
 export function rememberPost(client: ReturnType<typeof useQueryClient>, viewer: string, post: SocialPostView) {
+  client.setQueryData(["post", post.uri, viewer], post);
+  const song = trackViewToPlayView(post.track);
+  client.setQueryData(["post-song", post.uri], song);
+
   if (post.replyParentUri) {
     client.setQueriesData<SocialPostView[]>({ queryKey: ["replies", post.replyParentUri] }, (replies) =>
       replies && !replies.some((r) => r.uri === post.uri) ? [...replies, post] : replies,
@@ -208,6 +199,71 @@ export function rememberPost(client: ReturnType<typeof useQueryClient>, viewer: 
       pages: pages.pages.map((page, i) => (i === 0 ? { ...page, items: [post, ...page.items.filter((p) => p.uri !== post.uri)] } : page)),
     };
 
+  const matchingPages = client.getQueryCache().findAll({ queryKey: ["music-posts", viewer] });
+
+  for (const { queryKey } of matchingPages) {
+    // SAFETY: keys.musicPosts stores the page's MusicTarget at index 2.
+    const target = queryKey[2] as MusicTarget;
+
+    if (!matchesMusic(song, target)) continue;
+    void client.cancelQueries({ queryKey });
+    client.setQueryData<InfiniteData<FeedPage>>(queryKey, (pages) =>
+      prepend(pages) ?? { pages: [{ items: [post] }], pageParams: [undefined] },
+    );
+  }
+
   client.setQueryData<InfiniteData<FeedPage>>(keys.feed(viewer), prepend);
-  client.setQueriesData<InfiniteData<FeedPage>>({ queryKey: ["actor-posts", viewer] }, prepend);
+  client.setQueryData<InfiniteData<FeedPage>>(["actor-posts", viewer, viewer], prepend);
+}
+
+/** Keep a viewer's feed, threads, profile and music pages consistent while the index catches up. */
+function patchPostCopies(
+  client: ReturnType<typeof useQueryClient>,
+  viewer: string | undefined,
+  uri: string,
+  update: (post: SocialPostView) => SocialPostView,
+) {
+  const patch = (post: SocialPostView) => post.uri === uri ? update(post) : post;
+  const account = viewer ?? null;
+
+  for (const [key, index] of [["feed", 1], ["actor-posts", 2], ["music-posts", 1]] as const) {
+    client.setQueriesData<InfiniteData<FeedPage>>(
+      { queryKey: [key], predicate: ({ queryKey }) => queryKey[index] === account },
+      (data) => data && { ...data, pages: data.pages.map((page) => ({ ...page, items: page.items.map(patch) })) },
+    );
+  }
+
+  client.setQueryData<SocialPostView>(["post", uri, account], (post) => post && patch(post));
+  client.setQueriesData<SocialPostView[]>({ queryKey: ["replies"], predicate: ({ queryKey }) => queryKey[2] === account }, (data) => data?.map(patch));
+}
+
+export function usePostAction() {
+  const client = useQueryClient();
+  const viewer = useViewerDid();
+  const agent = usePdsAgent();
+
+  return useMutation({
+    mutationFn: async ({ post, action }: { post: SocialPostView; action: PostAction }) => {
+      if (!agent || agent.did !== viewer) throw new Error("Sign in to interact with this post.");
+
+      return togglePostAction(agent, post, action);
+    },
+    onSuccess: (uri, { post, action }) => {
+      patchPostCopies(client, viewer, post.uri, (copy) => withPostAction(copy, action, uri));
+
+      if (action === "repost" && viewer) {
+        client.setQueryData<InfiniteData<FeedPage>>(["actor-posts", viewer, viewer], (data) =>
+          data && { ...data, pages: data.pages.map((page, i) => {
+            const items = page.items.filter((item) => item.uri !== post.uri);
+
+            if (i === 0 && (uri || post.authorDid === viewer)) {
+              items.unshift({ ...withPostAction(post, action, uri), repostedBy: uri ? viewer : undefined });
+            }
+
+            return { ...page, items };
+          }) },
+        );
+      }
+    },
+  });
 }

@@ -1,3 +1,4 @@
+import type { MusicTarget } from "./api";
 import type { PlayView } from "@teal/lexicons/src/fm/teal/feed/defs";
 
 /** Only the author's exact post record may be removed from their repository. */
@@ -104,4 +105,23 @@ export function playViewToTrackView(play: PlayView): TrackViewLike {
     isrc: play.isrc,
     originUri: play.originUri,
   };
+}
+
+/** Mirror Aqua's music filters when showing a post before indexing completes. */
+export function matchesMusic(song: PlayView, target: MusicTarget) {
+  const sameId = (left: string, right: string) => left.toLowerCase().replace(/^mbid:/, "") === right.toLowerCase().replace(/^mbid:/, "");
+  const sameName = (left: string | undefined, right: string) => !!left && left.toLowerCase() === right.toLowerCase();
+
+  if (target.kind === "artist") {
+    return song.artists.some((credit) => target.mbid && credit.artistMbId
+      ? sameId(credit.artistMbId, target.mbid)
+      : sameName(credit.artistName, target.name));
+  }
+
+  const id = target.kind === "album" ? song.releaseMbId : song.recordingMbId ?? song.trackMbId;
+
+  if (id && target.mbid) return sameId(id, target.mbid);
+  const name = target.kind === "album" ? song.releaseName : song.trackName;
+
+  return sameName(name, target.name) && song.artists.some((credit) => sameName(credit.artistName, target.artist));
 }

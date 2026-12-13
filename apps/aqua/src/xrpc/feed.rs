@@ -54,6 +54,8 @@ pub async fn get_feed_play(
 pub struct GetActorFeedQuery {
     #[serde(rename = "authorDID")]
     pub author_did: String,
+    pub q: Option<String>,
+    pub linked: Option<bool>,
     pub limit: Option<i32>,
     pub cursor: Option<String>,
 }
@@ -69,7 +71,13 @@ pub async fn get_actor_feed(
     }
 
     match repo
-        .get_actor_feed(&query.author_did, query.limit, query.cursor.as_deref())
+        .get_actor_feed(
+            &query.author_did,
+            query.q.as_deref().map(str::trim).filter(|q| !q.is_empty()),
+            query.linked,
+            query.limit,
+            query.cursor.as_deref(),
+        )
         .await
     {
         Ok(page) => Ok(axum::Json(GetActorFeedOutput {

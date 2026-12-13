@@ -17,6 +17,7 @@ import type {
   ReleaseView,
 } from "@teal/lexicons/src/fm/teal/stats/defs";
 
+import { waitForMusicBrainz } from "../musicbrainzQueue";
 import { clientConfig } from "../config";
 import type { TrackViewLike } from "./social";
 
@@ -79,6 +80,7 @@ export type SocialNotificationView = {
 };
 
 export type SocialPostView = {
+  repostedBy?: string;
   uri: string;
   cid: string;
   authorDid: string;
@@ -273,11 +275,14 @@ export function getLatestPlays(limit = 50, cursor?: string) {
   );
 }
 
-export function getActorFeed(authorDID: string, limit = 30, cursor?: string) {
+export type HistoryFilter = { q?: string; linked?: "true" | "false" };
+
+export function getActorFeed(authorDID: string, limit = 30, cursor?: string, filter?: HistoryFilter) {
   return getXrpc<{ plays: PlayView[]; cursor?: string }>(
     "fm.teal.feed.getActorFeed",
     {
       authorDID,
+      ...filter,
       limit,
       cursor,
     },
@@ -414,15 +419,27 @@ export function getSearchResults(q: string, limit = 8, actor?: string) {
   });
 }
 
+export type MusicTarget =
+  | { kind: "artist"; mbid?: string; name: string }
+  | { kind: "album"; mbid: string; artist: string; name: string }
+  | { kind: "track"; mbid?: string; artist: string; name: string };
+
+export function getMusicListeners(target: Exclude<MusicTarget, { kind: "artist" }>, period: ArtistListenerPeriod, cursor?: string) {
+  return getXrpc<{ listeners: ArtistListenerView[]; cursor?: string }>(
+    "fm.teal.music.getListeners", { ...target, period, limit: 5, cursor },
+  );
+}
+
 export function getSocialFeed(
   limit = 30,
   cursor?: string,
   viewer?: string,
   actor?: string,
+  target?: MusicTarget,
 ) {
   return getXrpc<{ items: SocialPostView[]; cursor?: string }>(
     "fm.teal.feed.social.getFeed",
-    { limit, cursor, viewer, actor },
+    { limit, cursor, viewer, actor, ...target },
   );
 }
 
@@ -598,9 +615,9 @@ export function getRecordingCoverArtUrl(recordingMbId?: string, size = 250) {
   let cached = recordingCoverArtCache.get(cacheKey);
 
   if (!cached) {
-    cached = fetch(
+    cached = waitForMusicBrainz("artwork").then(() => fetch(
       `https://musicbrainz.org/ws/2/recording/${encodeURIComponent(mbid)}?inc=releases&fmt=json`,
-    )
+    ))
       .then((response) => (response.ok ? response.json() : undefined))
       .then((recording?: { releases?: Array<{ id?: string }> }) => {
         const releaseId = recording?.releases?.find(
@@ -667,9 +684,9 @@ export function getArtistImageUrl(artistMbId?: string, width = 500) {
   let cached = artistImageCache.get(cacheKey);
 
   if (!cached) {
-    cached = fetch(
+    cached = waitForMusicBrainz("artwork").then(() => fetch(
       `https://musicbrainz.org/ws/2/artist/${encodeURIComponent(mbid)}?inc=url-rels&fmt=json`,
-    )
+    ))
       .then((response) => (response.ok ? response.json() : undefined))
       .then((artist?: MusicBrainzArtistRelations) => {
         const wikidataId = artist?.relations

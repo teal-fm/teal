@@ -7,12 +7,13 @@ import { usePdsAgent } from "@teal/client/session";
 import { displayActorName } from "@teal/client/teal/actors";
 import { coverArtUrl, getSocialPost, getSocialPostReplies, type SocialPostView } from "@teal/client/teal/api";
 import { forgetPost, rememberPost, useViewerDid } from "@teal/client/teal/queries";
-import { absoluteUrl, musicArtistHref, postHrefFromUri, postUriFromRoute } from "@teal/client/teal/routes";
+import { absoluteUrl, musicAlbumHref, musicArtistHref, musicTrackHref, postHrefFromUri, postUriFromRoute } from "@teal/client/teal/routes";
 import { socialPostDeleteParams, trackViewToPlayView } from "@teal/client/teal/social";
 import { shortAgo } from "@teal/client/teal/today";
 import { cn } from "@teal/client/utils";
 import { A, AmbientSource, Avatar, Button, ButtonRow, Cover, coverUri, ErrorNotice, Glass, Heading, Icon, IconButton, LinkButton, Loading, Screen, useGoBack } from "~/ds";
 import { Composer } from "~/components/compose/Composer";
+import { PostActions } from "~/components/post/PostActions";
 import { RichText } from "~/components/post/RichText";
 import { ReactionBar } from "~/components/today/ReactionBar";
 import { shareLink } from "~/components/today/share";
@@ -63,7 +64,10 @@ function Reply({ reply, last }: { reply: SocialPostView; last: boolean }) {
           · <span suppressHydrationWarning>{shortAgo(reply.createdAt)}</span>
         </p>
         <RichText text={reply.text} facets={reply.facets} className="text-[16px] leading-[22px] text-ink" />
-        <ReactionBar subject={{ uri: reply.uri, cid: reply.cid }} reactions={reply.reactions ?? []} />
+        <div className="flex flex-wrap items-center gap-2">
+          <PostActions post={reply} reply />
+          <ReactionBar subject={{ uri: reply.uri, cid: reply.cid }} reactions={reply.reactions ?? []} />
+        </div>
       </div>
     </li>
   );
@@ -165,7 +169,7 @@ function PostScreen() {
           </AmbientSource>
           <div className="flex flex-col gap-1">
             <Heading level={1} size="title" onBackdrop className="text-[26px] leading-[30px]">
-              {play.trackName}
+              <A href={musicTrackHref(artist?.artistName ?? "", play.releaseName, play.trackName, undefined, data.uri)} className="hover:underline">{play.trackName}</A>
             </Heading>
             <p className="halo text-[17px] text-ink-2">
               {artist ? (
@@ -173,7 +177,7 @@ function PostScreen() {
                   {artist.artistName}
                 </A>
               ) : null}
-              {play.releaseName ? ` · ${play.releaseName}` : ""}
+              {play.releaseName && play.releaseMbId ? <> · <A className="hover:underline" href={musicAlbumHref(artist?.artistName ?? "", play.releaseName, play.releaseMbId)}>{play.releaseName}</A></> : play.releaseName ? ` · ${play.releaseName}` : ""}
             </p>
           </div>
           {safeHttpUrl(play.originUri) ? <LinkButton href={safeHttpUrl(play.originUri) ?? ""} target="_blank" label="Listen" icon={ArrowUpRight} /> : null}
@@ -198,7 +202,8 @@ function PostScreen() {
                 <ReactionBar subject={{ uri: data.uri, cid: data.cid }} reactions={data.reactions ?? []} />
               </div>
             ) : null}
-            <div className="flex items-center gap-2 border-t border-hair pt-3">
+            <div className="flex flex-wrap items-center gap-2 border-t border-hair pt-3">
+              <PostActions post={data} />
               <p aria-label={`${data.replyCount} ${data.replyCount === 1 ? "reply" : "replies"}`} className="flex flex-1 items-center gap-1.5 text-[14px] tabular-nums text-ink-2">
                 <Icon icon={MessageCircle} size={20} className="text-ink-2" />
                 {data.replyCount}

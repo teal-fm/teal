@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { ArrowUpRight, MessageCircle, Share } from "lucide-react";
+import { ArrowUpRight, MessageCircle, Repeat2, Share } from "lucide-react";
 import { useDisplayActor } from "@teal/client/hooks/useDisplayActor";
 import type { SocialPostView } from "@teal/client/teal/api";
-import { absoluteUrl, musicArtistHref, postHrefFromUri } from "@teal/client/teal/routes";
+import { absoluteUrl, musicAlbumHref, musicArtistHref, musicTrackHref, postHrefFromUri } from "@teal/client/teal/routes";
 import { trackViewToPlayView } from "@teal/client/teal/social";
 import { shortAgo } from "@teal/client/teal/today";
 import { A, AmbientSource, Avatar, Cover, coverUri, Glass, Icon } from "~/ds";
+import { PostActions } from "~/components/post/PostActions";
 import { RichText } from "~/components/post/RichText";
 
 import { ReactionBar } from "./ReactionBar";
@@ -39,6 +40,8 @@ export function PostCard({ post }: { post: SocialPostView }) {
   const name = author.name;
   const href = postHrefFromUri(post.uri) ?? `/at:/${post.uri.replace(/^at:\/\//, "")}`;
   const artist = play.artists?.[0]?.artistName;
+  const song = musicTrackHref(artist ?? "", play.releaseName, play.trackName, undefined, post.uri);
+  const repost = useDisplayActor(undefined, post.repostedBy);
   const context = contextLine(post);
   const faces = post.listenContext?.circleSample ?? [];
   const [copied, setCopied] = useState(false);
@@ -54,6 +57,9 @@ export function PostCard({ post }: { post: SocialPostView }) {
   return (
     <AmbientSource uri={coverUri(play.releaseMbId)}>
       <Glass as="article" className="mb-3.5 flex flex-col gap-3 px-4 pt-4 pb-3">
+        {post.repostedBy ? <A href={repost.href} className="flex items-center gap-2 text-sm font-semibold text-tint hover:underline">
+          <Repeat2 size={16} /> Reposted by {repost.name || post.repostedBy}
+        </A> : null}
         <header className="flex items-center gap-2.5">
           <A href={author.href} aria-label={name ? `${name}'s profile` : "Profile"}>
             <Avatar did={author.did} avatar={author.avatar} name={name} size={40} />
@@ -73,19 +79,22 @@ export function PostCard({ post }: { post: SocialPostView }) {
           <RichText text={post.text} facets={post.facets} className="text-[20px] leading-[26px] font-medium tracking-tight text-ink" />
         ) : null}
 
-        <div className="flex items-center gap-3.5">
-          <A href={href} aria-label={`${play.trackName}${artist ? ` by ${artist}` : ""}`} className="shrink-0">
-            <Cover releaseMbId={play.releaseMbId} size={112} radius={14} className="shadow-xl" />
+        <div className="flex items-center gap-3 rounded-2xl bg-ground p-3">
+          <A href={song} aria-label={`${play.trackName}${artist ? ` by ${artist}` : ""}`} className="shrink-0">
+            <Cover releaseMbId={play.releaseMbId} size={76} radius={10} className="shadow-sm" />
           </A>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <A href={href} className="truncate text-[17px] font-semibold text-ink hover:underline">
+            <A href={song} className="truncate text-[17px] font-semibold text-ink hover:underline">
               {play.trackName}
             </A>
             {artist ? (
               <A href={musicArtistHref(artist, play.artists?.[0]?.artistMbId)} className="truncate text-[15px] text-ink-2 hover:underline">
-                {[artist, play.releaseName].filter(Boolean).join(" · ")}
+                {artist}
               </A>
             ) : null}
+            {play.releaseName && play.releaseMbId ? (
+              <A href={musicAlbumHref(artist ?? "", play.releaseName, play.releaseMbId)} className="truncate text-sm text-ink-2 hover:underline">{play.releaseName}</A>
+            ) : play.releaseName ? <p className="truncate text-sm text-ink-2">{play.releaseName}</p> : null}
             {context ? (
               <div className="mt-2 flex items-center gap-2">
                 {faces.length > 0 ? (
@@ -114,7 +123,8 @@ export function PostCard({ post }: { post: SocialPostView }) {
           ) : null}
         </div>
 
-        <footer className="flex items-center">
+        <footer className="flex flex-wrap items-center gap-1">
+          <PostActions post={post} />
           <div className="flex-1">
             <ReactionBar subject={{ uri: post.uri, cid: post.cid }} reactions={post.reactions ?? []} />
           </div>

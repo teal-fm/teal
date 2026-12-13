@@ -40,7 +40,7 @@ export function Section({
 
   if (panel) {
     return (
-      <Glass as="section" className={cn("p-4", className)}>
+      <Glass as="section" className={cn("p-4 sm:p-6", className)}>
         {header}
         {children}
       </Glass>

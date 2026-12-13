@@ -13,6 +13,8 @@ export type EditablePlayRecord = Pick<
   | "$type"
   | "trackName"
   | "artists"
+  | "artistNames"
+  | "artistMbIds"
   | "releaseName"
   | "playedTime"
   | "recordingMbId"
@@ -99,6 +101,8 @@ export function withEditedIdentity(
   const next: EditablePlayRecord = { ...current, ...changes };
 
   if (changes.artists) {
+    next.artistNames = undefined;
+    next.artistMbIds = undefined;
     next.artists = changes.artists.map(
       (artist) => current.artists?.find((existing) => existing.artistName === artist.artistName) ?? artist,
     );
@@ -210,6 +214,7 @@ export async function deletePlayRecord(
   agent: Agent,
   did: string,
   rkey: string,
+  swapRecord?: string,
 ) {
   await agent.call(
     "com.atproto.repo.deleteRecord",
@@ -218,6 +223,7 @@ export async function deletePlayRecord(
       repo: did,
       collection: PLAY_COLLECTION,
       rkey,
+      swapRecord,
     },
   );
 }

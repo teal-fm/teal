@@ -16,7 +16,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { title: "Teal" },
-      { name: "description", content: "What your friends are listening to, right now." },
+      { name: "description", content: "Track your listening history, explore music and share songs with friends." },
       { name: "theme-color", content: "#0b7a73" },
       { property: "og:site_name", content: "teal.fm" },
     ],
@@ -67,12 +67,8 @@ function RootLayout() {
   return (
     <AuthSession>
       <WindowBackdrop />
-      <div className="flex min-h-dvh">
-        <Nav />
-        <div className="min-w-0 flex-1">
-          <Outlet />
-        </div>
-      </div>
+      <Nav />
+      <Outlet />
     </AuthSession>
   );
 }
@@ -87,7 +83,7 @@ function NotFound() {
         </Heading>
         <p className="text-[15px] text-ink-2">This link may be incomplete, or the page may have moved.</p>
         <ButtonRow className="justify-center">
-          <LinkButton href="/" label="Go to Today" />
+          <LinkButton href="/" label="Go home" />
           <LinkButton href="/search" label="Explore music" variant="secondary" />
         </ButtonRow>
       </Glass>

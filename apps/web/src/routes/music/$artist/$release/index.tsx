@@ -7,6 +7,7 @@ import { musicArtistHref, musicTrackHref } from "@teal/client/teal/routes";
 import { cn } from "@teal/client/utils";
 import { A, coverUri, ErrorNotice, Icon, Loading, Screen, Section } from "~/ds";
 import { ListenCard } from "~/components/listen/ListenCard";
+import { MusicCommunity } from "~/components/music/Community";
 import { MusicHero } from "~/components/music/MusicHero";
 import { useEndReached } from "~/hooks/useEndReached";
 import { once, pageMeta, serverAwait } from "~/lib/meta";
@@ -88,6 +89,8 @@ function AlbumScreen() {
           `${countLabel(info.playCount, "listen")} on teal · ${countLabel(info.tracks.length, "track")}`,
         ]}
       />
+
+      <MusicCommunity album={info} target={{ kind: "album", mbid: info.mbid, name: info.name, artist: info.artistName }} />
 
       <Section title="Tracks" detail={countLabel(info.tracks.length, "track")} panel>
         <ol>

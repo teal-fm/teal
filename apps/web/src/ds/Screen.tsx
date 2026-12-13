@@ -14,7 +14,7 @@ export function useDocumentTitle(title?: string) {
   }, [title]);
 }
 
-/** Goes back within the app, or to Today when the page was opened directly. */
+/** Goes back within the app, or home when the page was opened directly. */
 export function useGoBack() {
   const router = useRouter();
 
@@ -31,7 +31,7 @@ export function BackButton({ label = "Back" }: { label?: string }) {
     <button
       type="button"
       onClick={back}
-      className="flex h-10 items-center gap-0.5 self-start rounded-full border border-glass-edge bg-glass pr-4 pl-2 font-semibold backdrop-blur-2xl backdrop-saturate-150 active:opacity-70"
+      className="flex h-10 items-center gap-0.5 self-start rounded-full border border-hair bg-glass pr-4 pl-2 text-sm font-bold hover:bg-fill active:opacity-70"
     >
       <Icon icon={ChevronLeft} size={22} />
       {label}
@@ -66,14 +66,14 @@ export function Screen({ children, pageTitle, title, subtitle, actions, back, ra
       <div className="flex justify-center">
         <main
           className={cn(
-            "flex w-full min-w-0 flex-col gap-4 px-4 pt-3.5 pb-[110px] md:px-6 nav:pt-7 nav:pb-10",
-            width === "wide" ? "max-w-[64rem]" : "max-w-[44rem]",
+            "flex w-full min-w-0 flex-col gap-5 px-4 pt-5 pb-[105px] md:px-6 nav:gap-6 nav:pt-9 nav:pb-16",
+            width === "wide" ? "max-w-[75rem]" : "max-w-[49rem]",
           )}
         >
           {back ? <BackButton /> : null}
           {title ? (
-            <div className="flex items-end justify-between gap-3">
-              <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-[min(8.75rem,100%)] flex-1">
                 <Heading level={1} onBackdrop>
                   {title}
                 </Heading>

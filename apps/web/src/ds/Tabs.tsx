@@ -39,7 +39,7 @@ export function Tabs<T extends string>({
   };
 
   return (
-    <div role="tablist" aria-label={label} className={cn("flex border-b border-hair", className)}>
+    <div role="tablist" aria-label={label} className={cn("flex overflow-x-auto border-b border-hair scrollbar-none", className)}>
       {tabs.map((tab, index) => {
         const on = tab.value === value;
 
@@ -53,8 +53,8 @@ export function Tabs<T extends string>({
             onClick={() => onChange(tab.value)}
             onKeyDown={(event) => onKey(event, index)}
             className={cn(
-              "flex min-h-12 min-w-0 flex-1 items-center justify-center gap-1.5 border-b-2 px-1 text-[14px]",
-              on ? "border-ink font-bold text-ink" : "border-transparent font-semibold text-ink-2 hover:text-ink",
+              "flex min-h-12 min-w-fit flex-1 items-center justify-center gap-1.5 border-b-2 px-3 text-[14px]",
+              on ? "border-tint font-bold text-tint" : "border-transparent font-semibold text-ink-2 hover:text-ink",
             )}
           >
             {tab.icon ? <Icon icon={tab.icon} size={17} className={on ? "text-ink" : "text-ink-2"} /> : null}

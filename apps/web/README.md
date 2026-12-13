@@ -1,8 +1,17 @@
 # Teal web
 
-The teal.fm web app: [TanStack Start](https://tanstack.com/start) on React DOM,
-server-rendered, styled with Tailwind v4 on the same design tokens as the
-native app ([`apps/amethyst`](../amethyst)).
+Teal uses [TanStack Start](https://tanstack.com/start) on React DOM, server
+rendering and Tailwind v4. The web client shares its core palette and data
+layer with the [Android app](../amethyst).
+
+- Home shows recent scrobbles and rankings from Aqua. Explore searches for
+  listeners and music.
+- Library searches your history and filters by MusicBrainz recording link.
+  Check the visible rows to reveal **Select all matches**. Review edits,
+  recording matches or deletions before saving. Each write checks the record
+  version. Stopping leaves completed changes in place and the rest selected.
+- Community brings together posts, reposts and listening activity. Artist,
+  album and song pages show listener rankings and posts about the music.
 
 ## Layout
 
@@ -10,8 +19,8 @@ native app ([`apps/amethyst`](../amethyst)).
   playlists, artists, albums, songs) load their main query in a loader using the
   component's own query key, so the first HTML carries the content and its
   link-preview tags. Signed-in data loads in the browser.
-- `src/ds` – the design system: glass panels, covers, the album-art backdrop.
-- `src/components` – feature components, mirroring the native app's.
+- `src/ds` – shared layouts, controls, covers and the optional album-art backdrop.
+- `src/components` – web components for each feature.
 - `src/lib/auth.ts` – the account store. The OAuth client and agent
   (`authSession.ts`, `@atproto/oauth-client-browser`) load on demand.
 - Shared logic (Aqua XRPC, records, MusicBrainz, query hooks) comes from

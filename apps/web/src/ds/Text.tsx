@@ -2,9 +2,9 @@ import type { HTMLAttributes } from "react";
 import { cn } from "@teal/client/utils";
 
 const HEADING_SIZES = {
-  screen: "text-[34px] leading-[40px] font-bold tracking-tight",
-  hero: "text-[30px] leading-[34px] font-bold tracking-tight sm:text-[40px] sm:leading-[44px]",
-  title: "text-[22px] leading-[28px] font-bold",
+  screen: "text-[32px] leading-tight font-extrabold tracking-[-0.045em] sm:text-[38px]",
+  hero: "text-[30px] leading-[1.08] font-extrabold tracking-[-0.048em] sm:text-[44px]",
+  title: "text-[21px] leading-tight font-extrabold tracking-[-0.035em] sm:text-[23px]",
   card: "text-[17px] leading-[22px] font-semibold",
 } as const;
 

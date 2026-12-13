@@ -22,6 +22,7 @@ import {
   getSocialFeed,
   XrpcError,
   type GraphSummaryView,
+  type HistoryFilter,
 } from "../teal/api";
 import { documentIdentity } from "../teal/actors";
 import { rkeyFromAtUri } from "../teal/routes";
@@ -179,10 +180,10 @@ export function usePeople(did: string, kind: "followers" | "following") {
   });
 }
 
-export function useActorPlays(did?: string) {
+export function useActorPlays(did?: string, filter?: HistoryFilter) {
   return useInfiniteQuery({
-    queryKey: ["actor-plays", did],
-    queryFn: ({ pageParam }) => getActorFeed(did!, 30, pageParam),
+    queryKey: filter?.q || filter?.linked ? ["actor-plays", did, filter] : ["actor-plays", did],
+    queryFn: ({ pageParam }) => getActorFeed(did!, 30, pageParam, filter),
     initialPageParam: FIRST_PAGE,
     getNextPageParam: (last) => last.cursor,
     enabled: !!did,
@@ -217,7 +218,7 @@ export function useActorPlaylists(did?: string) {
  * Return null from `update` to remove a listen.
  */
 export function patchActorPlays(client: QueryClient, did: string, update: (play: PlayView) => PlayView | null) {
-  client.setQueryData<InfiniteData<{ plays: PlayView[]; cursor?: string }>>(["actor-plays", did], (data) =>
+  client.setQueriesData<InfiniteData<{ plays: PlayView[]; cursor?: string }>>({ queryKey: ["actor-plays", did] }, (data) =>
     data && {
       ...data,
       pages: data.pages.map((page) => ({
