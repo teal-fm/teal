@@ -10,7 +10,6 @@
 - iOS: finish OAuth sign-in with a real account against a public origin and test signed-in flows (reactions, follow, post, reply, log listens, playlists, edit profile, sign-out); verified up to the PDS password page.
 - iOS: not yet ported from Android: bulk-editing listens, saved-but-unindexed listens in history, playlist editing and collaborators, the onboarding flow (Edit profile covers setup), Today's collapse strip, and iPad rail layouts.
 - iOS: before TestFlight, set the signing team, confirm the `fm.teal.amethyst` bundle ID and the production `TEAL_ORIGIN`, and replace the placeholder app icon (shared with Android).
-- Client: top tracks fire one MusicBrainz lookup per row and hit HTTP 503s; queue `getRecordingCoverArtUrl` to MusicBrainz's 1 req/s.
 - Aqua: merge album track-list title variants (`Spaceship` vs `Spaceship (feat. Sheck Wes)`) and song results that differ only in artist credit order.
 - Aqua: song search scans `plays.track_name` with `ILIKE '%q%'`; add trigram indexes on `plays.track_name`/`releases.name` and a statement timeout.
 - Aqua: XRPC handlers return client errors (bad cursor, unknown actor) as 500 with raw error text; use one typed XRPC error as `xrpc/listening.rs` does.

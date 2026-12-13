@@ -3,6 +3,7 @@
  * Used by both frontend (oldStamp.tsx) and evaluation scripts
  */
 
+import { waitForMusicBrainz } from "./musicbrainzQueue";
 import type { MusicBrainzRecording } from "./oldStamp";
 
 export type SearchStrategy = "exact" | "fuzzy" | "partial";
@@ -120,20 +121,6 @@ export function buildQueryPart(
   }
 }
 
-// Rate limiting: MusicBrainz requires max 1 request/second.
-// Override with MB_RATE_LIMIT_MS=0 when using a rotating proxy (e.g., eval harness).
-const MB_RATE_LIMIT_MS = (() => {
-  if (typeof process !== "undefined" && process.env?.MB_RATE_LIMIT_MS != null) {
-    const v = parseInt(process.env.MB_RATE_LIMIT_MS, 10);
-
-    return Number.isFinite(v) && v >= 0 ? v : 1100;
-  }
-
-  return 1100;
-})();
-
-let lastAPICallTime = 0;
-
 // In-memory cache for MusicBrainz search results.
 // Avoids redundant API calls within a session (rate-limited to 1 req/sec).
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
@@ -220,23 +207,14 @@ export async function searchStage(
 
   if (cached) return cached;
 
-  // Enforce MusicBrainz rate limit (1 request/second) between API calls.
-  // Placed after cache check so cache hits are instant.
-  const now = Date.now();
-  const elapsed = now - lastAPICallTime;
-
-  if (elapsed < MB_RATE_LIMIT_MS && lastAPICallTime > 0) {
-    await new Promise((resolve) => setTimeout(resolve, MB_RATE_LIMIT_MS - elapsed));
-  }
-
-  lastAPICallTime = Date.now();
-
   // Retry with exponential backoff for rate limiting
   let retries = MAX_RETRIES;
   let delay = INITIAL_RETRY_DELAY;
 
   while (retries > 0) {
     try {
+      await waitForMusicBrainz("search");
+
       const res = await fetch(
         `${baseUrl}/recording?query=${encodeURIComponent(query)}&fmt=json&limit=${limit}`,
         {
@@ -323,17 +301,9 @@ export async function resolveArtistAlias(
     return cachedAlias.value;
   }
 
-  // Rate limit
-  const now = Date.now();
-  const elapsed = now - lastAPICallTime;
-
-  if (elapsed < MB_RATE_LIMIT_MS && lastAPICallTime > 0) {
-    await new Promise((resolve) => setTimeout(resolve, MB_RATE_LIMIT_MS - elapsed));
-  }
-
-  lastAPICallTime = Date.now();
-
   try {
+    await waitForMusicBrainz("search");
+
     const res = await fetch(
       `${baseUrl}/artist?query=${encodeURIComponent(query)}&fmt=json&limit=3`,
       { headers: { "User-Agent": userAgent } },

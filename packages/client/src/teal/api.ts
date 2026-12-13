@@ -17,6 +17,7 @@ import type {
   ReleaseView,
 } from "@teal/lexicons/src/fm/teal/stats/defs";
 
+import { waitForMusicBrainz } from "../musicbrainzQueue";
 import { clientConfig } from "../config";
 import type { TrackViewLike } from "./social";
 
@@ -614,9 +615,9 @@ export function getRecordingCoverArtUrl(recordingMbId?: string, size = 250) {
   let cached = recordingCoverArtCache.get(cacheKey);
 
   if (!cached) {
-    cached = fetch(
+    cached = waitForMusicBrainz("artwork").then(() => fetch(
       `https://musicbrainz.org/ws/2/recording/${encodeURIComponent(mbid)}?inc=releases&fmt=json`,
-    )
+    ))
       .then((response) => (response.ok ? response.json() : undefined))
       .then((recording?: { releases?: Array<{ id?: string }> }) => {
         const releaseId = recording?.releases?.find(
@@ -683,9 +684,9 @@ export function getArtistImageUrl(artistMbId?: string, width = 500) {
   let cached = artistImageCache.get(cacheKey);
 
   if (!cached) {
-    cached = fetch(
+    cached = waitForMusicBrainz("artwork").then(() => fetch(
       `https://musicbrainz.org/ws/2/artist/${encodeURIComponent(mbid)}?inc=url-rels&fmt=json`,
-    )
+    ))
       .then((response) => (response.ok ? response.json() : undefined))
       .then((artist?: MusicBrainzArtistRelations) => {
         const wikidataId = artist?.relations
