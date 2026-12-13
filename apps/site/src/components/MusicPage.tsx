@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 
-import { getPlays, type MusicPageData } from "~/lib/api";
+import { getMoreMusicStats, getPlays, type MusicPageData } from "~/lib/api";
 import { useAuth } from "~/lib/auth";
 import { plural } from "~/lib/format";
 import { PERIOD_LABELS, type Period } from "~/lib/types";
@@ -10,7 +10,7 @@ import { FilterTabs } from "./FilterTabs";
 import { Header } from "./Header";
 import { PeriodTabs } from "./PeriodTabs";
 import { PlayList } from "./PlayList";
-import { ListenerRanking, TrackRanking } from "./Rankings";
+import { ListenerRanking, MoreRanking, TrackRanking } from "./Rankings";
 
 const MUSIC_PERIODS: Period[] = ["week", "month", "year", "all"];
 
@@ -90,12 +90,30 @@ export function MusicPage({
           </Card>
           {!isTrack && (
             <Card title="Top tracks">
-              <TrackRanking tracks={stats.tracks} hideArtist />
+              <MoreRanking
+                initialItems={stats.tracks}
+                getMore={(offset) =>
+                  getMoreMusicStats({
+                    data: { music, period, offset },
+                  }).then(({ stats }) => stats.tracks)
+                }
+                render={(tracks) => <TrackRanking tracks={tracks} hideArtist />}
+              />
             </Card>
           )}
           {isArtist && (
             <Card title="Top albums">
-              <TrackRanking tracks={stats.releases} hideArtist />
+              <MoreRanking
+                initialItems={stats.releases}
+                getMore={(offset) =>
+                  getMoreMusicStats({
+                    data: { music, period, offset },
+                  }).then(({ stats }) => stats.releases)
+                }
+                render={(releases) => (
+                  <TrackRanking tracks={releases} hideArtist />
+                )}
+              />
             </Card>
           )}
           <div
