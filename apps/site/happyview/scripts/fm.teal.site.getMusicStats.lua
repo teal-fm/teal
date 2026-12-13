@@ -3,7 +3,7 @@
 -- teal_site_cache for MAX_AGE. Expired entries are swept now and then.
 local MAX_AGE = 900
 
-local function compute(period, top)
+local function compute(period, top, offset)
   -- Names as most listeners' clients write them. mode() skips NULLs.
   local all_args, bind_all = new_params()
   local about = db.raw(
@@ -30,7 +30,7 @@ local function compute(period, top)
   local total, listeners = 0, {}
   for i, row in ipairs(per_did) do
     total = total + (tonumber(row.plays) or 0)
-    if i <= limit then table.insert(listeners, row) end
+    if i > offset and i <= offset + limit then table.insert(listeners, row) end
   end
 
   local tracks, releases = {}, {}
@@ -95,7 +95,7 @@ function handle()
     )[1]
     if cached then return json.decode(cached.value) end
 
-    local result = compute(period, " LIMIT " .. limit .. " OFFSET " .. offset)
+    local result = compute(period, " LIMIT " .. limit .. " OFFSET " .. offset, offset)
     -- Nothing played yet is a 404, and the first play should end it.
     if result.totalPlays == 0 then return result end
     db.raw(

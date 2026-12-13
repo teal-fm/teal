@@ -16,7 +16,7 @@ const MUSIC_PERIODS: Period[] = ["week", "month", "year", "all"];
 
 /** An artist, track or album: who listens to it most, and who just did. */
 export function MusicPage({
-  data: { music, stats, plays, profiles },
+  data: { music, stats, plays, profiles: _profiles },
   title,
   filter,
   children,
@@ -37,6 +37,7 @@ export function MusicPage({
     key: string;
     page: MusicPageData["plays"];
   } | null>();
+  const [profiles, setProfiles] = useState(_profiles);
 
   // when filtered to self, refetch page of plays filtered to current user dId
   useEffect(() => {
@@ -86,7 +87,20 @@ export function MusicPage({
           className={`grid items-start gap-4 md:grid-cols-2 ${isArtist ? "lg:grid-cols-3" : ""}`}
         >
           <Card title="Top listeners">
-            <ListenerRanking listeners={stats.listeners} profiles={profiles} />
+            <MoreRanking
+              initialItems={stats.listeners}
+              getMore={(offset) =>
+                getMoreMusicStats({ data: { music, period, offset } }).then(
+                  (page) => {
+                    setProfiles((prev) => ({ ...prev, ...page.profiles }));
+                    return page.stats.listeners;
+                  },
+                )
+              }
+              render={(listeners) => (
+                <ListenerRanking listeners={listeners} profiles={profiles} />
+              )}
+            />
           </Card>
           {!isTrack && (
             <Card title="Top tracks">
