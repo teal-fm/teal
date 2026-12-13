@@ -13,11 +13,13 @@ import {
 } from "~/components/Rankings";
 import { TopListenerBadges } from "~/components/TopListenerBadges";
 import { YearInMusicLink } from "~/components/YearInMusic";
-import { getProfilePage } from "~/lib/api";
+import { getMoreActorStats, getProfilePage } from "~/lib/api";
 import { displayName, plural } from "~/lib/format";
-import { PERIOD_LABELS, periodOf, type Period } from "~/lib/types";
+import { ActorStats, PERIOD_LABELS, periodOf, type Period } from "~/lib/types";
 
 const PROFILE_PERIODS: Period[] = ["week", "month", "year", "all"];
+
+type RankingKey = "artists" | "tracks" | "releases";
 
 export const Route = createFileRoute("/profile/$handle")({
   validateSearch: (search: Record<string, unknown>): { period?: Period } => {
@@ -43,6 +45,12 @@ function ProfilePage() {
     Route.useLoaderData();
   const { period } = Route.useLoaderDeps();
   const name = displayName(profile, profile.did);
+  function createGetMore<TKey extends RankingKey>(key: TKey) {
+    return async (offset: number) =>
+      await getMoreActorStats({
+        data: { did: profile.did, period, offset },
+      }).then((page) => page[key]);
+  }
 
   return (
     <>
@@ -95,25 +103,22 @@ function ProfilePage() {
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           <Card title="Top artists">
             <MoreRanking
-              statsKey="artists"
               initialItems={stats.artists}
-              filter={{ did: profile.did, period }}
+              getMore={createGetMore("artists")}
               render={(artists) => <ArtistRanking artists={artists} />}
             />
           </Card>
           <Card title="Top tracks">
-            <MoreRanking
-              statsKey="tracks"
+            <MoreRanking<ActorStats["tracks"][number]>
               initialItems={stats.tracks}
-              filter={{ did: profile.did, period }}
+              getMore={createGetMore("tracks")}
               render={(tracks) => <TrackRanking tracks={tracks} />}
             />
           </Card>
           <Card title="Top albums">
             <MoreRanking
-              statsKey="releases"
               initialItems={stats.releases}
-              filter={{ did: profile.did, period }}
+              getMore={createGetMore("releases")}
               render={(releases) => <TrackRanking tracks={releases} />}
             />
           </Card>

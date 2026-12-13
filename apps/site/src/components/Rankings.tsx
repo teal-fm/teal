@@ -2,12 +2,9 @@ import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 
 import { Avatar } from "~/components/Avatar";
-import { getMoreActorStats } from "~/lib/api";
 import { count, displayName, plural, profilePath } from "~/lib/format";
 import {
-  type ActorStats,
   type ArtistStat,
-  type Period,
   type Profiles,
   type ReleaseStat,
   type TrackStat,
@@ -15,8 +12,6 @@ import {
 import { Empty } from "./Card";
 import { Cover } from "./Cover";
 import { AlbumLink, ArtistLink, TrackLink } from "./MusicLinks";
-
-type RankingKey = "artists" | "tracks" | "releases";
 
 function Row({
   rank,
@@ -153,21 +148,16 @@ export function TrackRanking({
 }
 
 /** Wraps an artist, track, or release ranking component with a button that allows the user to load more */
-export function MoreRanking<Key extends RankingKey>({
-  statsKey,
+export function MoreRanking<TStats>({
   initialItems,
-  filter: { did, period },
+  getMore,
   render,
 }: {
-  statsKey: Key;
-  initialItems: ActorStats[Key];
-  filter: {
-    did: string;
-    period: Period;
-  };
-  render: (items: ActorStats[Key][number][]) => React.ReactNode;
+  initialItems: TStats[];
+  getMore: (offset: number) => Promise<TStats[]>;
+  render: (items: TStats[]) => React.ReactNode;
 }) {
-  const [items, setItems] = useState<ActorStats[Key][number][]>(initialItems);
+  const [items, setItems] = useState<TStats[]>(initialItems);
   const [source, setSource] = useState(initialItems);
   const [canLoadMore, setCanLoadMore] = useState(initialItems.length === 10); // pagination guess
   const [loading, setLoading] = useState(false);
@@ -184,10 +174,7 @@ export function MoreRanking<Key extends RankingKey>({
     setLoading(true);
     setError(false);
     try {
-      const page = await getMoreActorStats({
-        data: { did, period, offset: items.length },
-      });
-      const next = page[statsKey];
+      const next = await getMore(items.length);
       setItems((current) => [...current, ...next]);
       setCanLoadMore(next.length === 10);
     } catch {
