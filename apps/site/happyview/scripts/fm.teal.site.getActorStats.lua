@@ -5,6 +5,7 @@ function handle()
   end
   local period = period_of(params.period, "month")
   local top = " LIMIT " .. clamp(params.limit, 1, 50, 10)
+    .. " OFFSET " .. clamp(params.offset, 0, 1000000, 0)
 
   return with_schema(function()
     local total = db.raw("SELECT plays FROM teal_user_stats WHERE did = $1", { actor })[1]
@@ -22,14 +23,14 @@ function handle()
 
     local tracks = db.raw(
       [[SELECT p.track AS "trackName", p.artist, max(p.release_mbid) AS "releaseMbId", count(*) AS plays]]
-        .. mine .. " GROUP BY p.track, p.artist ORDER BY plays DESC, p.track" .. top,
+        .. mine .. " GROUP BY p.track, p.artist ORDER BY plays DESC, p.track, p.artist" .. top,
       args
     )
 
     local releases = db.raw(
       [[SELECT p.release_name AS "releaseName", p.artist, max(p.release_mbid) AS "releaseMbId",
           count(*) AS plays]] .. mine
-        .. " AND p.release_name IS NOT NULL GROUP BY p.release_name, p.artist ORDER BY plays DESC, p.release_name" .. top,
+        .. " AND p.release_name IS NOT NULL GROUP BY p.release_name, p.artist ORDER BY plays DESC, p.release_name, p.artist" .. top,
       args
     )
 

@@ -6,7 +6,11 @@ import { Header } from "~/components/Header";
 import { NowPlaying } from "~/components/NowPlaying";
 import { PeriodTabs } from "~/components/PeriodTabs";
 import { PlayList } from "~/components/PlayList";
-import { ArtistRanking, TrackRanking } from "~/components/Rankings";
+import {
+  ArtistRanking,
+  MoreRanking,
+  TrackRanking,
+} from "~/components/Rankings";
 import { TopListenerBadges } from "~/components/TopListenerBadges";
 import { YearInMusicLink } from "~/components/YearInMusic";
 import { getProfilePage } from "~/lib/api";
@@ -90,13 +94,28 @@ function ProfilePage() {
 
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           <Card title="Top artists">
-            <ArtistRanking artists={stats.artists} />
+            <MoreRanking
+              statsKey="artists"
+              initialItems={stats.artists}
+              filter={{ did: profile.did, period }}
+              render={(artists) => <ArtistRanking artists={artists} />}
+            />
           </Card>
           <Card title="Top tracks">
-            <TrackRanking tracks={stats.tracks} />
+            <MoreRanking
+              statsKey="tracks"
+              initialItems={stats.tracks}
+              filter={{ did: profile.did, period }}
+              render={(tracks) => <TrackRanking tracks={tracks} />}
+            />
           </Card>
           <Card title="Top albums">
-            <TrackRanking tracks={stats.releases} />
+            <MoreRanking
+              statsKey="releases"
+              initialItems={stats.releases}
+              filter={{ did: profile.did, period }}
+              render={(releases) => <TrackRanking tracks={releases} />}
+            />
           </Card>
         </div>
 

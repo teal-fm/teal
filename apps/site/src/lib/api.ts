@@ -205,6 +205,34 @@ export const getProfilePage = createServerFn({ method: "GET" })
     };
   });
 
+export const getMoreActorStats = createServerFn({ method: "GET" })
+  .validator((data: { did: string; period: Period; offset: number }) => {
+    if (typeof data?.did !== "string" || !data.did.startsWith("did:"))
+      throw new Error("did is required");
+    if (
+      !Number.isInteger(data.offset) ||
+      data.offset < 0 ||
+      data.offset > 1_000_000
+    )
+      throw new Error("offset is invalid");
+
+    return data;
+  })
+  .handler(async ({ data: { did, period, offset } }) => {
+    const raw = await happyview<ActorStats>(
+      "fm.teal.site.getActorStats",
+      { did, period, limit: 10, offset },
+      60,
+    );
+
+    return {
+      ...raw,
+      artists: list(raw.artists),
+      tracks: list(raw.tracks),
+      releases: list(raw.releases),
+    };
+  });
+
 /** An artist, track or album page: its leaderboards and latest listens. */
 export const getMusicPage = createServerFn({ method: "GET" })
   .validator((data: { music: Music; period: Period }) => data)
