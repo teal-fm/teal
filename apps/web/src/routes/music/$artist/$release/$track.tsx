@@ -9,9 +9,10 @@ import { musicAlbumHref, musicArtistHref, routePart } from "@teal/client/teal/ro
 import { appendTrackHistory } from "@teal/client/teal/trackHistory";
 import { A, Button, ErrorNotice, LinkButton, Loading, Screen, Section } from "~/ds";
 import { ListenCard } from "~/components/listen/ListenCard";
+import { MusicCommunity } from "~/components/music/Community";
 import { MusicHero } from "~/components/music/MusicHero";
 import { AddToPlaylist } from "~/components/playlist/AddToPlaylist";
-import { PostCard } from "~/components/today/PostCard";
+import { trackViewToPlayView } from "@teal/client/teal/social";
 import { once, pageMeta, serverAwait } from "~/lib/meta";
 import { FIRST_PAGE } from "@teal/client/query";
 import { z } from "zod";
@@ -35,17 +36,23 @@ async function playFromSlugs(artist?: string, release?: string, track?: string) 
   return (await getPlayByUri(match.uri)).play;
 }
 
-const playQuery = (uri: string | undefined, artist: string, release: string, track: string) => ({
-  queryKey: ["play", uri, artist, release, track] as const,
-  queryFn: () => (uri ? getPlayByUri(uri).then((r) => r.play) : playFromSlugs(artist, release, track)),
+const playQuery = (uri: string | undefined, artist: string, release: string, track: string, postUri?: string) => ({
+  queryKey: uri ? ["play", uri] : postUri ? ["post-song", postUri] : ["play-slugs", artist, release, track],
+  queryFn: async () => {
+    if (uri) return (await getPlayByUri(uri)).play;
+
+    if (postUri) return trackViewToPlayView((await getSocialPost(postUri)).post.track);
+
+    return playFromSlugs(artist, release, track);
+  },
 });
 
 export const Route = createFileRoute("/music/$artist/$release/$track")({
   validateSearch: z.object({ uri: searchString, postUri: searchString }),
-  loaderDeps: ({ search }) => ({ uri: search.uri }),
+  loaderDeps: ({ search }) => ({ uri: search.uri, postUri: search.postUri }),
   loader: ({ params, deps, context: { queryClient } }) =>
     serverAwait(async () => {
-      const play = await queryClient.ensureQueryData(once(playQuery(deps.uri, params.artist, params.release, params.track)));
+      const play = await queryClient.ensureQueryData(once(playQuery(deps.uri, params.artist, params.release, params.track, deps.postUri)));
 
       return {
         title: `${play.trackName} · ${displayArtists(play) || "Unknown artist"}`,
@@ -61,7 +68,7 @@ export const Route = createFileRoute("/music/$artist/$release/$track")({
 function TrackScreen() {
   const params = Route.useParams();
   const { uri, postUri } = Route.useSearch();
-  const play = useQuery(playQuery(uri, params.artist, params.release, params.track));
+  const play = useQuery(playQuery(uri, params.artist, params.release, params.track, postUri));
   const p = play.data;
   const recordingArt = useRecordingArt(p);
 
@@ -108,8 +115,8 @@ function TrackScreen() {
         imageUri={recordingArt}
         title={p.trackName}
         lines={[
-          firstArtist?.artistMbId ? (
-            <A href={musicArtistHref(artists, firstArtist.artistMbId)} className="halo text-[18px] font-semibold text-ink hover:underline">
+          firstArtist ? (
+            <A href={musicArtistHref(firstArtist.artistName, firstArtist.artistMbId)} className="halo text-[18px] font-semibold text-ink hover:underline">
               {artists}
             </A>
           ) : (
@@ -131,15 +138,17 @@ function TrackScreen() {
         }
       />
 
-      {source.data ? (
-        <Section title="The post that brought you here">
-          <PostCard post={source.data} />
+      <MusicCommunity
+        target={{ kind: "track", mbid: p.recordingMbId, name: p.trackName, artist: firstArtist?.artistName ?? "" }}
+        track={p}
+        source={source.data}
+      />
+
+      {p.uri ? (
+        <Section title="This listen" panel>
+          <ListenCard play={p} last />
         </Section>
       ) : null}
-
-      <Section title="This listen" panel>
-        <ListenCard play={p} last />
-      </Section>
 
       <Section title="More listens on this album" panel>
         {!p.releaseMbId ? (

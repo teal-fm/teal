@@ -6,6 +6,7 @@ import { countLabel, discography, LISTENER_PERIODS, normalizeListenerPeriod } fr
 import { musicArtistListenersHref } from "@teal/client/teal/routes";
 import { Choices, coverUri, ErrorNotice, LinkButton, Loading, Screen, Section } from "~/ds";
 import { Leaderboard } from "~/components/music/Leaderboard";
+import { MusicCommunity } from "~/components/music/Community";
 import { MusicHero } from "~/components/music/MusicHero";
 import { ReleaseGrid } from "~/components/music/ReleaseGrid";
 import { once, pageMeta, serverAwait } from "~/lib/meta";
@@ -85,26 +86,28 @@ function ArtistScreen() {
         lines={[[countLabel(a.playCount, "listen") + " on teal", albums ? countLabel(albums, "album") : ""].filter(Boolean).join(" · ")]}
       />
 
-      <Section title="Top listeners" panel>
-        <Choices
-          label="Period"
-          value={period}
-          onChange={(next) => void navigate({ search: (prev) => ({ ...prev, period: next }), replace: true, resetScroll: false })}
-          options={LISTENER_PERIODS}
-        />
-        {listeners.isLoading ? (
-          <Loading className="py-8" />
-        ) : listeners.isError ? (
-          <ErrorNotice title="Listeners didn't load" onRetry={() => listeners.refetch()} className="mt-3" />
-        ) : !listeners.data?.length ? (
-          <p className="py-4 text-ink-2">No listeners in this period yet.</p>
-        ) : (
-          <>
-            <Leaderboard listeners={listeners.data} />
-            <LinkButton href={musicArtistListenersHref(a.name, a.mbid, period)} label="See all listeners" icon={Trophy} size="sm" variant="secondary" className="mt-3" />
-          </>
-        )}
-      </Section>
+      <MusicCommunity releases={a.albums} target={{ kind: "artist", mbid: a.mbid, name: a.name }}>
+        <Section title="Top listeners" panel>
+          <Choices
+            label="Period"
+            value={period}
+            onChange={(next) => void navigate({ search: (prev) => ({ ...prev, period: next }), replace: true, resetScroll: false })}
+            options={LISTENER_PERIODS}
+          />
+          {listeners.isLoading ? (
+            <Loading className="py-8" />
+          ) : listeners.isError ? (
+            <ErrorNotice title="Listeners didn't load" onRetry={() => listeners.refetch()} className="mt-3" />
+          ) : !listeners.data?.length ? (
+            <p className="py-4 text-ink-2">No listeners in this period yet.</p>
+          ) : (
+            <>
+              <Leaderboard listeners={listeners.data} />
+              <LinkButton href={musicArtistListenersHref(a.name, a.mbid, period)} label="See all listeners" icon={Trophy} size="sm" variant="secondary" className="mt-3" />
+            </>
+          )}
+        </Section>
+      </MusicCommunity>
 
       {discography(a.albums).map((group) => (
         <Section key={group.title} title={group.title} panel>

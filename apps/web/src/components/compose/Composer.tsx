@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import type { PlayView } from "@teal/lexicons/src/fm/teal/feed/defs";
 import { usePdsAgent } from "@teal/client/session";
 import type { SocialPostView } from "@teal/client/teal/api";
@@ -32,15 +32,12 @@ export function Composer({
   const agent = usePdsAgent();
   const viewer = useViewerDid();
   const profiles = useAuth((state) => state.profile);
-  const [selected, setSelected] = useState<PlayView | null>(track ?? null);
+  const [choice, setSelected] = useState<PlayView | null>(null);
+  const selected = chooseTrack ? choice : track ?? null;
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const remaining = useMemo(() => MAX_GRAPHEMES - Array.from(text).length, [text]);
-
-  useEffect(() => {
-    if (track) setSelected(track);
-  }, [track]);
 
   if (!viewer) {
     return (

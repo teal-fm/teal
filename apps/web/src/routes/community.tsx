@@ -6,7 +6,7 @@ import type { PlayView } from "@teal/lexicons/src/fm/teal/feed/defs";
 import { useDisplayActor } from "@teal/client/hooks/useDisplayActor";
 import { musicTrackHref } from "@teal/client/teal/routes";
 import { displayArtists, getLatestPlays, type ListeningView, type SocialPostView } from "@teal/client/teal/api";
-import { useFeedQuery, useTodayQuery, useViewerDid } from "@teal/client/teal/queries";
+import { feedOptions, useFeedQuery, useTodayQuery, useViewerDid } from "@teal/client/teal/queries";
 import { useTodaySeen } from "@teal/client/todaySeen";
 import {
   A,
@@ -28,10 +28,14 @@ import { ListeningDeck, type ListeningDeckHandle } from "~/components/today/List
 import { PostCard } from "~/components/today/PostCard";
 import { Weave, weaveWorthy } from "~/components/today/Weave";
 import { useEndReached } from "~/hooks/useEndReached";
+import { once, serverAwait } from "~/lib/meta";
 import { useLayout } from "~/lib/media";
 
 export const Route = createFileRoute("/community")({
   head: () => ({ meta: [{ title: "Community · Teal" }] }),
+  loader: ({ context: { queryClient } }) => serverAwait(async () => {
+    await queryClient.ensureInfiniteQueryData(once(feedOptions()));
+  }),
   component: TodayScreen,
 });
 
