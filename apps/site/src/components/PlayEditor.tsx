@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Trash2, X } from "lucide-react";
 
 import { useAuth } from "~/lib/auth";
 import { formatDateTime, mbid } from "~/lib/format";
@@ -226,7 +226,7 @@ export function PlayEditor({
           <legend className={label}>Artists</legend>
           <div className="flex flex-col gap-2">
             {artists.map((artist, index) => (
-              <div key={artist.key}>
+              <div key={`${artist.key}${index}`}>
                 <div className="flex gap-2">
                   <input
                     aria-label={`Artist ${index + 1}`}
@@ -238,16 +238,60 @@ export function PlayEditor({
                     className={field}
                   />
                   {artists.length > 1 && (
-                    <button
-                      type="button"
-                      aria-label={`Remove artist ${index + 1}`}
-                      onClick={() =>
-                        setArtists(artists.filter((_, i) => i !== index))
-                      }
-                      className="shrink-0 rounded-lg px-2 text-neutral-500 hover:bg-neutral-500/10"
-                    >
-                      <X aria-hidden className="size-4" />
-                    </button>
+                    <>
+                      {index > 0 ? (
+                        <button
+                          type="button"
+                          aria-label={`Move artist ${index + 1} up`}
+                          onClick={() =>
+                            setArtists((prev) => {
+                              const arr = [...prev];
+                              [arr[index - 1], arr[index]] = [
+                                arr[index],
+                                arr[index - 1],
+                              ];
+                              return arr;
+                            })
+                          }
+                          className="shrink-0 rounded-lg px-2 text-neutral-500 hover:bg-neutral-500/10"
+                        >
+                          <ArrowUp aria-hidden className="size-4" />
+                        </button>
+                      ) : (
+                        artists.length > 2 && <div className="w-11" />
+                      )}
+                      {index < artists.length - 1 ? (
+                        <button
+                          type="button"
+                          aria-label={`Move artist ${index + 1} down`}
+                          onClick={() =>
+                            setArtists((prev) => {
+                              const arr = [...prev];
+                              [arr[index + 1], arr[index]] = [
+                                arr[index],
+                                arr[index + 1],
+                              ];
+                              return arr;
+                            })
+                          }
+                          className="shrink-0 rounded-lg px-2 text-neutral-500 hover:bg-neutral-500/10"
+                        >
+                          <ArrowDown aria-hidden className="size-4" />
+                        </button>
+                      ) : (
+                        artists.length > 2 && <div className="w-11" />
+                      )}
+                      <button
+                        type="button"
+                        aria-label={`Remove artist ${index + 1}`}
+                        onClick={() =>
+                          setArtists(artists.filter((_, i) => i !== index))
+                        }
+                        className="shrink-0 rounded-lg px-2 text-neutral-500 hover:bg-neutral-500/10"
+                      >
+                        <X aria-hidden className="size-4" />
+                      </button>
+                    </>
                   )}
                 </div>
                 <MusicBrainzField
