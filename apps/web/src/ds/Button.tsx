@@ -8,14 +8,14 @@ import { Spinner } from "./Spinner";
 
 const VARIANTS = {
   primary: { box: "bg-tint", text: "text-on-tint" },
-  secondary: { box: "bg-fill", text: "text-ink" },
+  secondary: { box: "bg-fill hover:bg-tint-soft", text: "text-ink" },
   outline: { box: "border border-hair", text: "text-ink" },
   plain: { box: "", text: "text-tint" },
   destructive: { box: "bg-fill", text: "text-destructive" },
 } as const;
 
 const SIZES = {
-  md: { box: "h-11 px-5 gap-2", text: "text-[16px]", icon: 18 },
+  md: { box: "h-11 px-5 gap-2", text: "text-[15px]", icon: 18 },
   sm: { box: "h-9 px-3.5 gap-1.5", text: "text-[14px]", icon: 16 },
 } as const;
 
@@ -30,7 +30,7 @@ type Look = {
 
 function buttonClass({ variant = "primary", size = "md", className }: Look) {
   return cn(
-    "inline-flex shrink-0 items-center justify-center self-start rounded-full font-semibold whitespace-nowrap transition-[filter,opacity] select-none hover:brightness-95 active:opacity-70 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
+    "inline-flex shrink-0 items-center justify-center self-start rounded-full font-bold whitespace-nowrap transition-[filter,opacity,background-color,transform] active:scale-[.97] select-none hover:brightness-95 active:opacity-70 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
     VARIANTS[variant].box,
     VARIANTS[variant].text,
     SIZES[size].box,

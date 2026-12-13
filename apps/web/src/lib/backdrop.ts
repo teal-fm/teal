@@ -13,7 +13,7 @@ export type BackdropPreferences = {
   colour: "vivid" | "muted";
 };
 
-const DEFAULTS: BackdropPreferences = { backdrop: "on", motion: "moving", colour: "vivid" };
+const DEFAULTS: BackdropPreferences = { backdrop: "off", motion: "moving", colour: "vivid" };
 const ATTRIBUTES = { backdrop: "backdrop", motion: "backdropMotion", colour: "backdropColour" } as const;
 const NAMES = ["backdrop", "motion", "colour"] as const satisfies readonly (keyof BackdropPreferences)[];
 

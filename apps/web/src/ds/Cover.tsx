@@ -1,10 +1,25 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { Disc3 } from "lucide-react";
 import { coverArtUrl, getReleaseGroupCoverArtUrl } from "@teal/client/teal/api";
 import { cn } from "@teal/client/utils";
 
 import { useAmbient } from "./ambient";
-import { Icon } from "./Icon";
+
+const sleeves = ["#b8eadb", "#ffe5ad", "#cebff9", "#ffbca6", "#badaff", "#ffcbd9"];
+
+function Sleeve({ seed }: { seed: string }) {
+  const color = sleeves[Array.from(seed).reduce((n, c) => n + c.charCodeAt(0), 0) % sleeves.length];
+
+  return (
+    <svg viewBox="0 0 100 100" className="absolute inset-0 size-full" aria-hidden>
+      <rect width="100" height="100" fill={color} />
+      <circle cx="50" cy="50" r="34" fill="#173830" />
+      <path d="M50 50 19 36Q25 23 39 18ZM50 50 81 64Q75 77 61 82Z" fill="#375b52" />
+      {[30, 26, 20].map((r) => <circle key={r} cx="50" cy="50" r={r} fill="none" stroke="#fff" strokeWidth=".6" opacity=".3" />)}
+      <circle cx="50" cy="50" r="13" fill={color} />
+      <circle cx="50" cy="50" r="3" fill="#173830" />
+    </svg>
+  );
+}
 
 export function coverUri(releaseMbId?: string, size = 500) {
   return coverArtUrl(releaseMbId, size);
@@ -127,9 +142,7 @@ export function Cover({
       style={{ borderRadius: radius, ...(size ? { width: size, height: size } : null), ...style }}
     >
       {/* The disc sits underneath, so a cover that's loading or failing never leaves a hole. */}
-      <span className="absolute inset-0 flex items-center justify-center">
-        <Icon icon={Disc3} size={(size ?? 64) * 0.4} className="text-ink-3" />
-      </span>
+      {loaded !== src || !src ? <Sleeve seed={releaseMbId ?? uri ?? label ?? "teal"} /> : null}
       {src ? (
         <img
           key={`${src}#${attempt}`}

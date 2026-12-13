@@ -28,10 +28,13 @@ function suggestedRelease(recording: MusicBrainzRecording) {
   );
 }
 
-function Result({ recording, chosen, onChoose }: { recording: MusicBrainzRecording; chosen: boolean; onChoose: (release?: MusicBrainzRelease) => void }) {
+export function RecordingOption({ recording, chosen, onChoose }: { recording: MusicBrainzRecording; chosen: boolean; onChoose: (release?: MusicBrainzRelease) => void }) {
   const [release, setRelease] = useState(suggestedRelease(recording));
   const [showEditions, setShowEditions] = useState(false);
   const editions = recording.releases ?? [];
+  const seconds = Math.round((recording.length ?? 0) / 1000);
+  const duration = seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : "";
+  const details = [recording.disambiguation, recording["first-release-date"]?.slice(0, 4), duration].filter(Boolean).join(" · ");
 
   return (
     <div className={cn("flex flex-col gap-2 rounded-[16px] p-3", chosen ? "bg-tint-soft" : "bg-fill")}>
@@ -50,14 +53,20 @@ function Result({ recording, chosen, onChoose }: { recording: MusicBrainzRecordi
             {artistNames(recording)}
             {release ? ` · ${release.title}` : ""}
           </span>
+          {details ? <span className="text-xs text-ink-2">{details}</span> : null}
         </span>
         {chosen ? <Icon icon={Check} size={20} className="text-tint" /> : null}
       </button>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-tint">
+        <a href={`https://musicbrainz.org/recording/${encodeURIComponent(recording.id)}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">
+          MusicBrainz <ExternalLink size={13} aria-hidden />
+        </a>
       {editions.length > 1 ? (
         <button type="button" aria-expanded={showEditions} onClick={() => setShowEditions((s) => !s)} className="self-start text-[13px] font-semibold text-tint hover:underline">
           {showEditions ? "Hide editions" : `Choose from ${editions.length} editions`}
         </button>
       ) : null}
+      </div>
       {showEditions ? (
         <div role="radiogroup" aria-label="Edition" className="flex flex-col gap-1">
           {editions.map((edition) => (
@@ -203,7 +212,7 @@ export function SongLog() {
       ) : results ? (
         <div role="radiogroup" aria-label="Song" className="flex flex-col gap-2">
           {results.map((recording) => (
-            <Result key={recording.id} recording={recording} chosen={chosen?.id === recording.id} onChoose={(release) => choose(recording, release)} />
+            <RecordingOption key={recording.id} recording={recording} chosen={chosen?.id === recording.id} onChoose={(release) => choose(recording, release)} />
           ))}
         </div>
       ) : null}

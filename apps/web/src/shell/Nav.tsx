@@ -1,166 +1,137 @@
+import { useEffect, useRef } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import { Bell, Compass, House, Settings, SquarePen, UserRound, type LucideIcon } from "lucide-react";
-import { normalizeHandle } from "@teal/client/teal/actors";
+import { Bell, Compass, House, LibraryBig, MessagesSquare, Search, Settings, SquarePen } from "lucide-react";
 import { cn } from "@teal/client/utils";
-import { A, Avatar, Glass, Icon } from "~/ds";
+import { A, Avatar, Icon, LinkButton, useGo } from "~/ds";
 import { useAuth } from "~/lib/auth";
 
-type Item = { key: string; label: string; href: string; icon?: LucideIcon };
-
-const ITEMS: Item[] = [
-  { key: "today", label: "Today", href: "/", icon: House },
-  { key: "explore", label: "Explore", href: "/search", icon: Compass },
-  { key: "activity", label: "Activity", href: "/notifications", icon: Bell },
-  { key: "you", label: "You", href: "/me" },
+const links = [
+  { label: "Home", href: "/", icon: House },
+  { label: "Explore", href: "/search", icon: Compass },
+  { label: "Library", href: "/library", icon: LibraryBig },
+  { label: "Community", href: "/community", icon: MessagesSquare },
 ];
 
-function useMe() {
-  const status = useAuth((state) => state.status);
-  const did = useAuth((state) => state.agent?.did);
-  const teal = useAuth((state) => state.profile?.teal);
-  const handle = normalizeHandle(useAuth((state) => state.profile?.bsky?.handle));
+function SearchBox() {
+  const go = useGo();
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.altKey || e.ctrlKey || e.metaKey || document.querySelector("dialog[open]")) return;
 
-  return {
-    did,
-    signedIn: status === "loggedIn" && !!did,
-    avatar: teal?.avatar,
-    name: teal?.displayName || handle || "You",
-    handle,
-  };
-}
+      if (e.target instanceof HTMLElement && (e.target.matches("input,textarea,select") || e.target.isContentEditable)) return;
 
-function useCurrent(me: ReturnType<typeof useMe>) {
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+      e.preventDefault();
 
-  if (pathname === "/") return "today";
+      if (ref.current?.offsetWidth) ref.current.focus();
+      else void go("/search");
+    };
 
-  if (pathname.startsWith("/search")) return "explore";
+    document.addEventListener("keydown", key);
 
-  if (pathname.startsWith("/notifications")) return "activity";
+    return () => document.removeEventListener("keydown", key);
+  }, [go]);
 
-  if (pathname === "/me" || (me.did && pathname.startsWith(`/profile/${me.did}`))) return "you";
-
-  if (me.handle && pathname.startsWith(`/profile/${me.handle}`)) return "you";
-
-  return undefined;
-}
-
-function MeIcon({ me, size, on }: { me: ReturnType<typeof useMe>; size: number; on: boolean }) {
-  return me.signedIn ? (
-    <Avatar did={me.did} avatar={me.avatar} name={me.name} size={size} />
-  ) : (
-    <Icon icon={UserRound} size={size - 1} className={on ? "text-tint" : "text-ink-2"} />
+  return (
+    <form
+      role="search"
+      className="hidden h-10 w-full max-w-[295px] items-center gap-2 rounded-full border border-hair bg-ground px-3.5 text-ink-2 focus-within:border-tint nav:flex"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const term = ref.current?.value.trim();
+        void go(term ? `/search?q=${encodeURIComponent(term)}` : "/search");
+        event.currentTarget.reset();
+      }}
+    >
+      <Search size={17} aria-hidden />
+      <input
+        ref={ref}
+        className="field-in-panel min-w-0 flex-1 text-sm"
+        type="search"
+        placeholder="Search music and people"
+        aria-label="Search music and people"
+      />
+      <kbd className="rounded-md border border-hair bg-glass px-1.5 text-xs">/</kbd>
+    </form>
   );
 }
 
-/**
- * Browsers get a floating frosted sidebar on wide screens and a pill tab bar on
- * phones. Both render, and CSS picks one, so the server markup matches any width.
- */
 export function Nav() {
-  const me = useMe();
-  const current = useCurrent(me);
+  const path = useRouterState({ select: (state) => state.location.pathname });
+  const viewer = useAuth((state) => state.agent?.did);
+  const profile = useAuth((state) => state.profile);
+
+  const current =
+    path.startsWith("/music") || path.startsWith("/:o/music")
+      ? "/search"
+      : path.startsWith("/post/") || path === "/compose"
+        ? "/community"
+        : path;
 
   return (
-    <>
-      <div className="fixed inset-x-4 bottom-3.5 z-30 flex justify-center nav:hidden">
-        <Glass
-          as="nav"
-          aria-label="Tabs"
-          strong
-          className="flex h-[62px] w-full max-w-[380px] items-center justify-around rounded-full px-2"
+    <header className="border-b border-hair bg-glass">
+      <div className="site-width flex h-16 items-center gap-3 nav:h-[76px] nav:gap-6">
+        <A
+          href="/"
+          aria-label="Teal home"
+          className="mr-auto flex items-center gap-2 text-[27px] font-black tracking-[-0.07em] nav:mr-4"
         >
-          {ITEMS.map((item) => {
-            const on = current === item.key;
-
-            return (
-              <A
-                key={item.key}
-                href={item.href}
-                aria-current={on ? "page" : undefined}
-                className={cn("flex flex-1 flex-col items-center gap-0.5 rounded-full py-1.5", on && "bg-fill")}
-              >
-                {item.icon ? (
-                  <Icon icon={item.icon} size={23} className={on ? "text-tint" : "text-ink-2"} />
-                ) : (
-                  <MeIcon me={me} size={23} on={on} />
-                )}
-                <span className={cn("text-[10.5px] font-semibold", on ? "text-ink" : "text-ink-2")}>{item.label}</span>
-              </A>
-            );
-          })}
-        </Glass>
-      </div>
-
-      <div className="sticky top-0 hidden h-dvh w-[264px] shrink-0 py-4 pl-4 nav:block">
-        <Glass as="nav" aria-label="Main" strong className="flex h-full flex-col gap-0.5 rounded-[30px] px-3 pt-[22px] pb-3">
-          <A href="/" className="px-3 pb-[22px] text-[25px] font-extrabold tracking-tight text-tint">
-            teal<span className="font-semibold text-ink-3">.fm</span>
-          </A>
-          {ITEMS.map((item) => {
-            const on = current === item.key;
-
-            return (
-              <A
-                key={item.key}
-                href={item.href}
-                aria-current={on ? "page" : undefined}
-                className={cn(
-                  "flex h-[46px] items-center gap-[13px] rounded-[15px] px-3 text-base font-semibold transition-colors",
-                  on ? "bg-tint-soft text-ink" : "text-ink-2 hover:bg-fill",
-                )}
-              >
-                {item.icon ? (
-                  <Icon icon={item.icon} size={22} className={on ? "text-tint" : "text-ink-2"} />
-                ) : (
-                  <MeIcon me={me} size={23} on={on} />
-                )}
-                {item.label}
-              </A>
-            );
-          })}
-          {me.signedIn ? (
+          <svg viewBox="0 0 40 40" width="37" height="37" aria-hidden>
+            <circle cx="20" cy="20" r="20" fill="#08ab94" />
+            <path d="M8 19v3m6-9v14m6-19v24m6-18v12m6-8v4" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" />
+          </svg>
+          <span>
+            teal<span className="text-tint">.fm</span>
+          </span>
+        </A>
+        <nav
+          aria-label="Main"
+          className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-hair bg-glass px-1 pt-1 pb-[max(.25rem,env(safe-area-inset-bottom))] nav:static nav:mr-auto nav:justify-start nav:gap-1 nav:border-none nav:p-0"
+        >
+          {links.map(({ label, href, icon }) => (
             <A
-              href="/compose"
-              className="mx-0.5 mt-4 flex h-[46px] items-center justify-center gap-2 rounded-full bg-tint text-[15.5px] font-semibold text-on-tint shadow-lg hover:brightness-95"
+              key={href}
+              href={href}
+              aria-current={current === href ? "page" : undefined}
+              className={cn(
+                "flex min-w-[70px] flex-col items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-bold transition-colors nav:min-w-0 nav:flex-row nav:gap-2 nav:rounded-full nav:px-3.5 nav:py-2.5 nav:text-[15px]",
+                current === href ? "text-tint nav:bg-tint-soft" : "text-ink-2 hover:bg-fill hover:text-ink",
+              )}
             >
-              <Icon icon={SquarePen} size={19} className="text-on-tint" />
-              Post a song
+              <Icon icon={icon} size={19} className="text-current" />
+              {label}
             </A>
+          ))}
+        </nav>
+        {path !== "/search" ? <SearchBox /> : null}
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          {viewer ? (
+            <>
+              <A href="/compose" className="nav-icon" aria-label="Post a song" title="Post a song">
+                <SquarePen size={19} />
+              </A>
+              <A href="/notifications" className="nav-icon" aria-label="Activity" title="Activity">
+                <Bell size={20} />
+              </A>
+            </>
           ) : null}
-          <div className="mt-auto flex flex-col gap-3">
-            <p className="px-3 text-[12px] leading-4 text-ink-2">Early work in progress: expect bugs and the odd database wipe.</p>
-            <div className="flex items-center gap-1.5">
-              <A
-                href={me.signedIn ? "/me" : "/auth/login"}
-                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[20px] bg-fill p-2.5 hover:brightness-95"
-              >
-                {me.signedIn ? (
-                  <Avatar did={me.did} avatar={me.avatar} name={me.name} size={40} />
-                ) : (
-                  <span className="flex size-10 items-center justify-center rounded-full bg-tint-soft">
-                    <Icon icon={UserRound} size={20} className="text-tint" />
-                  </span>
-                )}
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-[15px] font-semibold text-ink">{me.signedIn ? me.name : "Sign in"}</span>
-                  <span className="truncate text-[12.5px] text-ink-2">
-                    {me.signedIn ? (me.handle ? `@${me.handle}` : "Your profile") : "with Atmosphere"}
-                  </span>
-                </span>
-              </A>
-              <A
-                href="/settings"
-                aria-label="Settings"
-                title="Settings"
-                className="flex size-11 items-center justify-center rounded-full hover:bg-fill"
-              >
-                <Icon icon={Settings} size={20} className="text-ink-2" />
-              </A>
-            </div>
-          </div>
-        </Glass>
+          <A href="/settings" className="nav-icon" aria-label="Settings" title="Settings">
+            <Settings size={20} />
+          </A>
+          {viewer ? (
+            <A href="/me" aria-label="Your profile" className="ml-1 rounded-full">
+              <Avatar
+                did={viewer}
+                avatar={profile?.teal?.avatar ?? profile?.bsky?.avatar}
+                name={profile?.teal?.displayName ?? profile?.bsky?.handle}
+                size={36}
+              />
+            </A>
+          ) : (
+            <LinkButton href="/auth/login" label="Sign in" className="ml-1 h-10 px-5 text-sm" />
+          )}
+        </div>
       </div>
-    </>
+    </header>
   );
 }

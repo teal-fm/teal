@@ -1,187 +1,258 @@
-import { useEffect, useMemo, useRef } from "react";
+import { albumsQuery, TopAlbums } from "~/components/music/TopAlbums";
+import { infiniteQueryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, ChevronUp, SquarePen } from "lucide-react";
-import type { ListeningView, SocialPostView } from "@teal/client/teal/api";
-import { useFeedQuery, useTodayQuery, useViewerDid } from "@teal/client/teal/queries";
-import { useTodaySeen } from "@teal/client/todaySeen";
-import { AmbientScreen, ErrorNotice, Heading, IconButton, IconLink, LinkButton, Loading, Notice, useDocumentTitle } from "~/ds";
-import { TodayRailGrid, TodayStrip } from "~/components/today/Collapsed";
-import { deckItems, type DeckItem } from "~/components/today/DeckCard";
-import { HeatingRail, HeatingShelf } from "~/components/today/HeatingUp";
-import { ListeningDeck, type ListeningDeckHandle } from "~/components/today/ListeningDeck";
-import { PostCard } from "~/components/today/PostCard";
-import { Weave, weaveWorthy } from "~/components/today/Weave";
-import { useEndReached } from "~/hooks/useEndReached";
-import { useLayout } from "~/lib/media";
+import { ArrowRight, ListMusic, Plus, SquarePen, TrendingUp } from "lucide-react";
+import type { PlayView } from "@teal/lexicons/src/fm/teal/feed/defs";
+import { useDisplayActor } from "@teal/client/hooks/useDisplayActor";
+import { FIRST_PAGE } from "@teal/client/query";
+import { displayArtists, getLatestPlays, getListeningCalendar, getTopArtists } from "@teal/client/teal/api";
+import { lastDays } from "@teal/client/teal/calendar";
+import { countLabel } from "@teal/client/teal/music";
+import { useViewerDid } from "@teal/client/teal/queries";
+import { listenHref, musicArtistHref, musicTrackHref } from "@teal/client/teal/routes";
+import { shortAgo } from "@teal/client/teal/today";
+import { A, AmbientScreen, Avatar, Button, Cover, ErrorNotice, Glass, Heading, LinkButton, Loading, Notice } from "~/ds";
+import { once, serverAwait } from "~/lib/meta";
 
-export const Route = createFileRoute("/")({
-  head: () => ({ meta: [{ title: "Today · Teal" }] }),
-  component: TodayScreen,
+const latestQuery = infiniteQueryOptions({
+  queryKey: ["latest-scrobbles"],
+  queryFn: ({ pageParam }) => getLatestPlays(12, pageParam),
+  initialPageParam: FIRST_PAGE,
+  getNextPageParam: (page) => page.cursor,
 });
 
-type Row =
-  | { type: "post"; key: string; post: SocialPostView }
-  | { type: "weave"; key: string; listen: ListeningView }
-  | { type: "shelf"; key: string };
+const artistsQuery = { queryKey: ["top-artists"], queryFn: () => getTopArtists(10) };
 
-/** Today: what your circle is listening to, then song posts with listening woven in. */
-function TodayScreen() {
-  useDocumentTitle("Today");
+export const Route = createFileRoute("/")({
+  head: () => ({ meta: [{ title: "Teal · Your music diary" }] }),
+  loader: ({ context: { queryClient } }) =>
+    serverAwait(async () => {
+      await Promise.all([
+        queryClient.ensureInfiniteQueryData(once(latestQuery)),
+        queryClient.ensureQueryData(once(albumsQuery)),
+        queryClient.ensureQueryData(once(artistsQuery)),
+      ]);
+    }),
+  component: Home,
+});
+
+function Week({ viewer }: { viewer: string }) {
+  const [from, to] = lastDays(7);
+
+  const week = useQuery({
+    queryKey: ["home-week", viewer, from, to],
+    queryFn: () => getListeningCalendar(viewer, from, to),
+  });
+
+  const count = week.data?.days.reduce((total, day) => total + day.playCount, 0);
 
   return (
-    <AmbientScreen>
-      <Today />
-    </AmbientScreen>
+    <>
+      <h1 className="home-title">Your week in music</h1>
+      {week.isError ? (
+        <button type="button" onClick={() => week.refetch()} className="mt-3 underline">
+          Retry weekly stats
+        </button>
+      ) : (
+        <p className="mt-3 text-lg font-semibold">
+          {count === undefined ? "Loading your week…" : `${countLabel(count, "scrobble")} in the last 7 days`}
+        </p>
+      )}
+      <div className="mt-6 flex flex-wrap gap-2">
+        <LinkButton href="/library" icon={ListMusic} label="My library" className="bg-[#122e29] text-white" />
+        <LinkButton href="/stamp" icon={Plus} label="Add a listen" className="bg-white text-[#122e29]" />
+      </div>
+    </>
   );
 }
 
-function Today() {
-  const layout = useLayout();
+function Welcome() {
   const viewer = useViewerDid();
-  const today = useTodayQuery();
-  const feed = useFeedQuery();
-  const { collapsed, collapse, expand, markSeen } = useTodaySeen();
-  const deck = useRef<ListeningDeckHandle>(null);
-  const deckEnd = useRef<HTMLDivElement>(null);
-
-  const items: DeckItem[] = useMemo(
-    () => deckItems(today.data?.listening ?? [], today.data?.moments ?? []),
-    [today.data],
-  );
-
-  const listeningNow = today.data?.listening.filter((l) => l.listeningNow).length ?? 0;
-  const posts = useMemo(() => feed.data?.pages.flatMap((p) => p.items) ?? [], [feed.data]);
-
-  // Posts lead; listening notes and the Heating up shelf are woven between them.
-  const rows: Row[] = useMemo(() => {
-    const weaves = weaveWorthy(today.data?.listening ?? []);
-    const heating = today.data?.heatingUp ?? [];
-    const out: Row[] = [];
-    posts.forEach((post, i) => {
-      out.push({ type: "post", key: post.uri, post });
-
-      if ((i === 0 || i === 2 || i === 5) && weaves.length) {
-        const listen = weaves.shift()!;
-        out.push({ type: "weave", key: `weave-${listen.playUri}`, listen });
-      }
-
-      if (i === 1 && !layout.rail && heating.length) out.push({ type: "shelf", key: "shelf" });
-    });
-
-    return out;
-  }, [posts, today.data, layout.rail]);
-
-  // Scrolling past the deck counts as having seen Today.
-  useEffect(() => {
-    const node = deckEnd.current;
-
-    if (!node) return;
-
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting && entry.boundingClientRect.top < 0) markSeen();
-    });
-
-    observer.observe(node);
-
-    return () => observer.disconnect();
-  }, [markSeen]);
-
-  const more = useEndReached(() => {
-    if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
-  }, !!feed.hasNextPage);
-
-  const date = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
-
-  const openToday = (index?: number) => {
-    expand();
-    window.scrollTo({ top: 0, behavior: "smooth" });
-
-    if (index !== undefined) setTimeout(() => deck.current?.step(index), 50);
-  };
-
-  const showDeck = !collapsed && items.length > 0;
 
   return (
-    <div className="flex justify-center">
-      <main className="w-full min-w-0 max-w-[700px] pb-[110px] nav:pb-10">
-        <div className="pt-3 nav:pt-6">
-          <div className="flex items-end justify-between px-5">
-            <div className="min-w-0 flex-1">
-              <Heading level={1} onBackdrop>
-                Today
-              </Heading>
-              <p className="halo mt-0.5 text-[15px] text-ink-2" suppressHydrationWarning>
-                {date}
-                {listeningNow ? ` · ${listeningNow} ${listeningNow === 1 ? "friend" : "friends"} listening now` : ""}
-              </p>
-            </div>
-            <div className="flex gap-2 pb-1">
-              {layout.sidebar && showDeck && items.length > 1 ? (
-                <>
-                  <IconButton glass size={36} icon={ChevronLeft} label="Previous" onClick={() => deck.current?.step(-1)} />
-                  <IconButton glass size={36} icon={ChevronRight} label="Next" onClick={() => deck.current?.step(1)} />
-                </>
-              ) : null}
-              {showDeck ? <IconButton glass size={36} icon={ChevronUp} label="Hide Today" onClick={collapse} /> : null}
-              {viewer ? <IconLink href="/compose" glass tint size={36} icon={SquarePen} label="Post a song" /> : null}
-            </div>
-          </div>
+    <section className="welcome">
+      <div className="relative z-1">
+        {viewer ? (
+          <Week viewer={viewer} />
+        ) : (
+          <>
+            <h1 className="home-title">
+              Track your music.
+              <br />
+              <span className="text-[#007361]">Find your people.</span>
+            </h1>
+            <p className="mt-3 max-w-[420px] text-[15px] leading-snug font-medium sm:text-[17px]">
+              Keep a record of every listen and share the songs you love with friends.
+            </p>
+            <A
+              href="/auth/login"
+              className="mt-5 inline-flex items-center gap-3 rounded-full bg-[#142d2a] px-5 py-3 text-[15px] font-bold text-white transition-colors hover:bg-[#00584e]"
+            >
+              Get started <ArrowRight size={18} aria-hidden />
+            </A>
+          </>
+        )}
+      </div>
+      <img src="/groove.svg" alt="" className="groove" />
+    </section>
+  );
+}
 
-          <div className="mt-4">
-            {today.isLoading ? (
-              <Loading className="py-24" />
-            ) : today.isError ? (
-              <ErrorNotice className="mx-4" title="Today's listening didn't load" onRetry={() => today.refetch()} />
-            ) : showDeck ? (
-              <ListeningDeck ref={deck} items={items} wide={layout.sidebar} />
-            ) : collapsed && !layout.rail && items.length > 0 ? (
-              <TodayStrip items={items} onExpand={() => openToday()} />
-            ) : items.length === 0 ? (
-              <Notice
-                className="mx-4"
-                title={viewer ? "Quiet in your circle" : "See your circle here"}
-                body={
-                  viewer
-                    ? "Nobody you follow is listening right now. Their listening shows up here as it happens."
-                    : "Sign in to see what the people you follow are listening to, right now."
-                }
-                action={viewer ? null : <LinkButton href="/auth/login" label="Sign in" size="sm" />}
-              />
-            ) : null}
-          </div>
-          <div ref={deckEnd} className="h-5" />
-        </div>
+function Recent({ play }: { play: PlayView }) {
+  const actor = useDisplayActor(play.author, play.authorDid);
+  const artists = displayArtists(play);
+  const href = musicTrackHref(artists, play.releaseName, play.trackName, play.uri);
 
-        <section aria-label="Posts" className="px-2.5 nav:px-5">
-          {rows.map((row) =>
-            row.type === "post" ? (
-              <PostCard key={row.key} post={row.post} />
-            ) : row.type === "weave" ? (
-              <Weave key={row.key} listen={row.listen} />
-            ) : (
-              <HeatingShelf key={row.key} moments={today.data?.heatingUp ?? []} />
-            ),
-          )}
-          {rows.length === 0 ? (
-            feed.isLoading ? (
-              <Loading />
-            ) : feed.isError ? (
-              <ErrorNotice title="Posts didn't load" onRetry={() => feed.refetch()} />
-            ) : (
-              <Notice title="No posts yet" body="When people you follow post a song, it shows up here." />
-            )
-          ) : null}
-          <div ref={more} />
-          {feed.isFetchingNextPage ? <Loading className="py-6" /> : null}
-        </section>
-      </main>
-      <aside
-        aria-label="Your circle"
-        className="sticky top-0 hidden max-h-dvh w-[360px] shrink-0 flex-col gap-3.5 overflow-y-auto pt-6 pr-6 pb-10 pl-2 scrollbar-none rail:flex"
+  return (
+    <li className="flex items-center gap-3 border-b border-hair py-3 last:border-b-0">
+      <A href={href} aria-label={play.trackName}>
+        <Cover releaseMbId={play.releaseMbId} label={play.releaseName ?? play.trackName} size={46} radius={8} />
+      </A>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <A href={href} className="truncate text-[15px] font-bold hover:text-tint">
+          {play.trackName}
+        </A>
+        {play.artists[0] ? (
+          <A
+            href={musicArtistHref(play.artists[0].artistName, play.artists[0].artistMbId)}
+            className="truncate text-sm text-ink-2 hover:underline"
+          >
+            {artists}
+          </A>
+        ) : (
+          <span className="text-sm text-ink-2">Unknown artist</span>
+        )}
+      </div>
+      <A
+        href={actor.href}
+        className="flex shrink-0 items-center gap-2 text-sm font-medium hover:text-tint sm:w-[28%]"
+        aria-label={actor.name || "Listener profile"}
       >
-        {collapsed && items.length > 0 ? <TodayRailGrid items={items} onOpen={openToday} /> : null}
-        <HeatingRail moments={today.data?.heatingUp ?? []} />
-      </aside>
-    </div>
+        <Avatar did={actor.did} avatar={actor.avatar} name={actor.name} size={27} />
+        <span className="hidden truncate sm:block">{actor.name}</span>
+      </A>
+      <A
+        href={listenHref(play.authorDid, play.rkey) ?? href}
+        className="min-w-12 text-right text-[13px] text-ink-2 hover:underline"
+        aria-label={`View listen of ${play.trackName}`}
+      >
+        <time dateTime={play.playedTime} suppressHydrationWarning>
+          {play.playedTime && shortAgo(play.playedTime)}
+        </time>
+      </A>
+    </li>
+  );
+}
+
+function RecentScrobbles() {
+  const latest = useInfiniteQuery({
+    ...latestQuery,
+    refetchInterval: (query) => (query.state.data?.pages.length === 1 ? 60_000 : false),
+  });
+
+  const plays = latest.data?.pages.flatMap((page) => page.plays) ?? [];
+
+  return (
+    <section className="min-w-0">
+      <Heading className="mb-4 flex items-center gap-2.5">
+        <ListMusic className="text-tint" size={23} aria-hidden />
+        Recent scrobbles
+      </Heading>
+      {latest.isLoading ? <Loading /> : !plays.length && !latest.isError ? <Notice title="No scrobbles yet" /> : null}
+      {plays.length > 0 ? (
+        <Glass className="px-4 py-1 sm:px-5">
+          <ul>
+            {plays.map((play) => (
+              <Recent key={play.uri} play={play} />
+            ))}
+          </ul>
+          {latest.hasNextPage ? (
+            <div className="flex justify-center border-t border-hair py-3">
+              <Button
+                variant="plain"
+                size="sm"
+                label="Load more"
+                loading={latest.isFetchingNextPage}
+                onClick={() => latest.fetchNextPage()}
+              />
+            </div>
+          ) : null}
+        </Glass>
+      ) : null}
+      {latest.isError ? <ErrorNotice title="Scrobbles didn’t load" onRetry={() => latest.refetch()} /> : null}
+    </section>
+  );
+}
+
+export function TopArtists() {
+  const artists = useQuery(artistsQuery);
+  const max = artists.data?.artists[0]?.playCount || 1;
+
+  return (
+    <section>
+      <Heading className="mb-4 flex items-center gap-2.5">
+        <TrendingUp className="text-tint" size={23} aria-hidden />
+        Top artists
+      </Heading>
+      {artists.isLoading ? (
+        <Loading />
+      ) : artists.isError ? (
+        <ErrorNotice title="Artists didn’t load" onRetry={() => artists.refetch()} />
+      ) : !artists.data?.artists.length ? (
+        <Notice title="No artists ranked yet" />
+      ) : (
+        <Glass className="px-5 py-2">
+          <ol>
+            {artists.data.artists.map(({ name, mbid, playCount }, i) => (
+              <li key={mbid ?? name}>
+                <A
+                  href={musicArtistHref(name || "", mbid)}
+                  className="group flex items-center gap-3 py-3"
+                  aria-label={`${i + 1}. ${name}, ${playCount} scrobbles`}
+                >
+                  <span className="w-5 text-center text-sm font-semibold text-ink-2 tabular-nums">{i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="truncate text-[15px] font-bold group-hover:text-tint">{name}</span>
+                      <span className="text-sm text-ink-2 tabular-nums">{playCount?.toLocaleString()}</span>
+                    </div>
+                    <div className="mt-2 h-1.5 rounded-full bg-fill">
+                      <div className="h-full rounded-full bg-[#29b69d]" style={{ width: `${(100 * (playCount ?? 0)) / max}%` }} />
+                    </div>
+                  </div>
+                </A>
+              </li>
+            ))}
+          </ol>
+        </Glass>
+      )}
+    </section>
+  );
+}
+
+function Home() {
+  const viewer = useViewerDid();
+
+  return (
+    <AmbientScreen>
+      <main className="site-width flex flex-col gap-7 pt-5 pb-28 sm:gap-9 sm:pt-8 nav:pb-16">
+        <Welcome />
+        <TopAlbums />
+        <div className="grid items-start gap-8 md:grid-cols-[minmax(0,1.85fr)_minmax(280px,1fr)]">
+          <RecentScrobbles />
+          <aside className="flex min-w-0 flex-col gap-6">
+            <TopArtists />
+            <Glass className="flex flex-col gap-3 p-5">
+              <Heading>Community</Heading>
+              <p className="text-[15px] text-ink-2">See what people are playing and join the conversation.</p>
+              <div className="flex flex-wrap gap-2">
+                <LinkButton href="/community" label="View posts" size="sm" />
+                {viewer ? <LinkButton href="/compose" label="Post a song" icon={SquarePen} size="sm" variant="secondary" /> : null}
+              </div>
+            </Glass>
+          </aside>
+        </div>
+      </main>
+    </AmbientScreen>
   );
 }

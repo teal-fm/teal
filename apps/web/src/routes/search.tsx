@@ -10,6 +10,7 @@ import { getSearchResults, getToday, searchBlueskyUsers } from "@teal/client/tea
 import { musicAlbumHref, musicArtistHref, musicTrackHref } from "@teal/client/teal/routes";
 import { dedupeMoments } from "@teal/client/teal/today";
 import { Avatar, Cover, ErrorNotice, Glass, Icon, IconButton, Loading, Row, Screen, Tabs } from "~/ds";
+import { TopAlbums } from "~/components/music/TopAlbums";
 import { HeatingShelf } from "~/components/today/HeatingUp";
 import { useLayout } from "~/lib/media";
 import { z } from "zod";
@@ -67,9 +68,10 @@ function Explore() {
   const results = useQuery({
     queryKey: ["search", term],
     queryFn: () =>
-      Promise.all([getSearchResults(term, 12), searchBlueskyUsers(term, 12).catch(() => ({ actors: [] }))]).then(([teal, bluesky]) => ({
+      Promise.all([getSearchResults(term, 12), searchBlueskyUsers(term, 12).catch(() => null)]).then(([teal, bluesky]) => ({
         ...teal,
-        people: mergePeople(teal.users, bluesky.actors),
+        people: mergePeople(teal.users, bluesky?.actors ?? []),
+        partial: bluesky === null,
       })),
     enabled: searching,
     placeholderData: (previous) => previous,
@@ -85,7 +87,7 @@ function Explore() {
   };
 
   return (
-    <Screen title="Explore">
+    <Screen title="Explore" width={searching ? "narrow" : "wide"}>
       <Glass strong className="focus-within:border-tint">
         <form role="search" onSubmit={(event) => event.preventDefault()} className="flex items-center gap-3 px-4 py-2">
           <Icon icon={Search} size={22} className="text-ink-2" />
@@ -126,6 +128,12 @@ function Explore() {
         <Loading />
       ) : (
         <Glass className="px-4 py-1" aria-live="polite">
+          {kind === "people" && data.partial ? (
+            <p role="status" className="py-3 text-sm text-ink-2">
+              Showing Teal profiles only. Bluesky search didn’t respond.{" "}
+              <button className="font-bold text-tint underline" type="button" disabled={results.isFetching} onClick={() => results.refetch()}>Retry</button>
+            </p>
+          ) : null}
           {counts[kind] === 0 ? (
             <p className="py-10 text-center text-ink-2">
               No {kind} found for “{term}”.
@@ -202,7 +210,7 @@ function Discover() {
   if (network.isError) return <ErrorNotice title="What's playing across teal didn't load" onRetry={() => network.refetch()} />;
 
   if (moments.length === 0 && heating.length === 0) {
-    return <p className="halo mt-6 text-center text-[15px] text-ink-2">Search for listeners, songs, artists, and albums across teal.</p>;
+    return <TopAlbums />;
   }
 
   return (

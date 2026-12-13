@@ -12,8 +12,10 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AndroidClientMetadataDotjsonRouteImport } from './routes/android-client-metadata[.]json'
 import { Route as ClientMetadataDotjsonRouteImport } from './routes/client-metadata[.]json'
+import { Route as CommunityRouteImport } from './routes/community'
 import { Route as ComposeRouteImport } from './routes/compose'
 import { Route as IosClientMetadataDotjsonRouteImport } from './routes/ios-client-metadata[.]json'
+import { Route as LibraryRouteImport } from './routes/library'
 import { Route as ManualListensRouteImport } from './routes/manual-listens'
 import { Route as MeRouteImport } from './routes/me'
 import { Route as NotificationsRouteImport } from './routes/notifications'
@@ -53,6 +55,11 @@ const ClientMetadataDotjsonRoute = ClientMetadataDotjsonRouteImport.update({
   path: '/client-metadata.json',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CommunityRoute = CommunityRouteImport.update({
+  id: '/community',
+  path: '/community',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ComposeRoute = ComposeRouteImport.update({
   id: '/compose',
   path: '/compose',
@@ -64,6 +71,11 @@ const IosClientMetadataDotjsonRoute =
     path: '/ios-client-metadata.json',
     getParentRoute: () => rootRouteImport,
   } as any)
+const LibraryRoute = LibraryRouteImport.update({
+  id: '/library',
+  path: '/library',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ManualListensRoute = ManualListensRouteImport.update({
   id: '/manual-listens',
   path: '/manual-listens',
@@ -179,8 +191,10 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/android-client-metadata.json': typeof AndroidClientMetadataDotjsonRoute
   '/client-metadata.json': typeof ClientMetadataDotjsonRoute
+  '/community': typeof CommunityRoute
   '/compose': typeof ComposeRoute
   '/ios-client-metadata.json': typeof IosClientMetadataDotjsonRoute
+  '/library': typeof LibraryRoute
   '/manual-listens': typeof ManualListensRoute
   '/me': typeof MeRoute
   '/notifications': typeof NotificationsRoute
@@ -208,8 +222,10 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/android-client-metadata.json': typeof AndroidClientMetadataDotjsonRoute
   '/client-metadata.json': typeof ClientMetadataDotjsonRoute
+  '/community': typeof CommunityRoute
   '/compose': typeof ComposeRoute
   '/ios-client-metadata.json': typeof IosClientMetadataDotjsonRoute
+  '/library': typeof LibraryRoute
   '/manual-listens': typeof ManualListensRoute
   '/me': typeof MeRoute
   '/notifications': typeof NotificationsRoute
@@ -238,8 +254,10 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/android-client-metadata.json': typeof AndroidClientMetadataDotjsonRoute
   '/client-metadata.json': typeof ClientMetadataDotjsonRoute
+  '/community': typeof CommunityRoute
   '/compose': typeof ComposeRoute
   '/ios-client-metadata.json': typeof IosClientMetadataDotjsonRoute
+  '/library': typeof LibraryRoute
   '/manual-listens': typeof ManualListensRoute
   '/me': typeof MeRoute
   '/notifications': typeof NotificationsRoute
@@ -269,8 +287,10 @@ export interface FileRouteTypes {
     | '/'
     | '/android-client-metadata.json'
     | '/client-metadata.json'
+    | '/community'
     | '/compose'
     | '/ios-client-metadata.json'
+    | '/library'
     | '/manual-listens'
     | '/me'
     | '/notifications'
@@ -298,8 +318,10 @@ export interface FileRouteTypes {
     | '/'
     | '/android-client-metadata.json'
     | '/client-metadata.json'
+    | '/community'
     | '/compose'
     | '/ios-client-metadata.json'
+    | '/library'
     | '/manual-listens'
     | '/me'
     | '/notifications'
@@ -327,8 +349,10 @@ export interface FileRouteTypes {
     | '/'
     | '/android-client-metadata.json'
     | '/client-metadata.json'
+    | '/community'
     | '/compose'
     | '/ios-client-metadata.json'
+    | '/library'
     | '/manual-listens'
     | '/me'
     | '/notifications'
@@ -357,8 +381,10 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AndroidClientMetadataDotjsonRoute: typeof AndroidClientMetadataDotjsonRoute
   ClientMetadataDotjsonRoute: typeof ClientMetadataDotjsonRoute
+  CommunityRoute: typeof CommunityRoute
   ComposeRoute: typeof ComposeRoute
   IosClientMetadataDotjsonRoute: typeof IosClientMetadataDotjsonRoute
+  LibraryRoute: typeof LibraryRoute
   ManualListensRoute: typeof ManualListensRoute
   MeRoute: typeof MeRoute
   NotificationsRoute: typeof NotificationsRoute
@@ -406,6 +432,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ClientMetadataDotjsonRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/community': {
+      id: '/community'
+      path: '/community'
+      fullPath: '/community'
+      preLoaderRoute: typeof CommunityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/compose': {
       id: '/compose'
       path: '/compose'
@@ -418,6 +451,13 @@ declare module '@tanstack/react-router' {
       path: '/ios-client-metadata.json'
       fullPath: '/ios-client-metadata.json'
       preLoaderRoute: typeof IosClientMetadataDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/library': {
+      id: '/library'
+      path: '/library'
+      fullPath: '/library'
+      preLoaderRoute: typeof LibraryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/manual-listens': {
@@ -581,8 +621,10 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AndroidClientMetadataDotjsonRoute: AndroidClientMetadataDotjsonRoute,
   ClientMetadataDotjsonRoute: ClientMetadataDotjsonRoute,
+  CommunityRoute: CommunityRoute,
   ComposeRoute: ComposeRoute,
   IosClientMetadataDotjsonRoute: IosClientMetadataDotjsonRoute,
+  LibraryRoute: LibraryRoute,
   ManualListensRoute: ManualListensRoute,
   MeRoute: MeRoute,
   NotificationsRoute: NotificationsRoute,

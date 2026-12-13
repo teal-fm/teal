@@ -1,36 +1,36 @@
 @import "tailwindcss";
+@import "@fontsource-variable/dm-sans/index.css";
 
 /* Shared client code (cn() call sites, class constants) lives outside this app. */
 @source "../../../packages/client/src";
 
-/*
- * Design tokens, the same palette as the native app (apps/amethyst/global.css):
- * plain grounds, one teal tint, frosted panels over album-art backdrops.
- * Light and dark follow the system unless <html data-theme> overrides it.
- */
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, Roboto, "Segoe UI", sans-serif;
+  --font-sans: "DM Sans Variable", system-ui, sans-serif;
 
-  --color-ground: var(--ground);
+  /* Keep the shared text, action and feedback palette. Web panels are solid. */
+  --color-ground: var(--canvas);
   --color-ground-2: var(--ground-2);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
-  --color-hair: var(--hair);
+  --color-hair: var(--line);
   --color-tint: var(--tint);
   --color-on-tint: var(--on-tint);
   --color-tint-soft: var(--tint-soft);
   /* Presence ("listening now"): deeper in light mode so the ring clears 3:1 on white. */
   --color-now: var(--now);
-  --color-glass: var(--glass);
-  --color-glass-strong: var(--glass-strong);
-  --color-glass-edge: var(--glass-edge);
+  --color-glass: var(--panel);
+  --color-glass-strong: var(--panel);
+  --color-glass-edge: var(--line);
   --color-fill: var(--fill);
   --color-destructive: hsl(var(--destructive));
 }
 
 @layer theme {
   :root {
+    --canvas: light-dark(#fafaf8, #101615);
+    --panel: light-dark(#ffffff, #19211f);
+    --line: light-dark(#e3e7e4, #33403c);
     --ground: #ffffff;
     --ground-2: #f2f2f7;
     --ink: #000000;
@@ -49,7 +49,7 @@
 
     /* Text on the backdrop gets a halo in the ground colour; covers get a veil. */
     --halo: rgba(255, 255, 255, 0.8);
-    --veil: rgba(250, 250, 252, 0.46);
+    --veil: rgba(250, 250, 248, 0.86);
     --placeholder: #636366;
     color-scheme: light;
   }
@@ -72,7 +72,7 @@
       --now: #3fc9bd;
       --destructive: 5 85% 72%;
       --halo: rgba(0, 0, 0, 0.6);
-      --veil: rgba(0, 0, 0, 0.42);
+      --veil: rgba(16, 22, 21, 0.86);
       --placeholder: #98989d;
       color-scheme: dark;
     }
@@ -95,7 +95,7 @@
     --now: #3fc9bd;
     --destructive: 5 85% 72%;
     --halo: rgba(0, 0, 0, 0.6);
-    --veil: rgba(0, 0, 0, 0.42);
+    --veil: rgba(16, 22, 21, 0.86);
     --placeholder: #98989d;
     color-scheme: dark;
   }
@@ -107,8 +107,8 @@
    * backdrop, which sits at a negative z-index, and would hide the covers.
    */
   html {
-    background-color: var(--ground);
-    color: var(--ink);
+    background-color: var(--canvas);
+    color: light-dark(#172320, #f2f8f5);
   }
 
   body {
@@ -165,11 +165,32 @@
   }
 }
 
-@utility halo {
-  /* A tight inner shadow lifts the glyph edges; the wide one softens the patch behind them. */
-  text-shadow:
-    0 0 3px var(--halo),
-    0 0 12px var(--halo);
+@utility site-width {
+  width: min(calc(100% - 3rem), 72rem);
+  margin-inline: auto;
+  @media (max-width: 639px) {
+    width: calc(100% - 2rem);
+  }
+}
+
+@utility nav-icon {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--ink-2);
+  &:hover { background: var(--fill); color: var(--ink); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes arrive {
+    from { opacity: 0; transform: translateY(4px); }
+  }
+  main, dialog[open] { animation: arrive 180ms ease-out; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0s !important; animation-duration: 0s !important; }
 }
 
 @utility scrollbar-none {
@@ -179,7 +200,7 @@
   }
 }
 
-/* The shell's breakpoints: the sidebar appears at `nav:`, the right rail at `rail:`. */
+/* The shell's breakpoints: navigation moves to the header at `nav:`, the right rail at `rail:`. */
 @theme {
   --breakpoint-nav: 1000px;
   --breakpoint-rail: 1280px;
@@ -249,4 +270,71 @@
     transform: scale(1);
     opacity: 1;
   }
+}
+
+.welcome {
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 2.25rem clamp(1.5rem, 4vw, 3.5rem);
+  border-radius: 26px;
+  background: #bdf2e0;
+  color: #112e28;
+}
+
+.home-title {
+  max-width: 10em;
+  font-size: clamp(2.15rem, 4.3vw, 3.65rem);
+  font-weight: 850;
+  letter-spacing: -0.065em;
+  line-height: 1;
+}
+
+.groove {
+  position: absolute;
+  right: 0;
+  height: 100%;
+  width: 52%;
+  object-fit: contain;
+}
+
+.album-shelf {
+  --gap: 1.25rem;
+  --count: 6;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% + var(--gap)) / var(--count) - var(--gap));
+  gap: var(--gap);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  margin: -.5rem;
+  padding: .5rem;
+  scroll-padding-inline: .5rem;
+}
+
+.shelf-arrow {
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 50%;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  &:hover:enabled { background: var(--tint-soft); }
+  &:disabled { opacity: .45; }
+}
+
+@media (max-width: 999px) {
+  .album-shelf { --count: 4; --gap: 1rem; }
+  .welcome > div { max-width: 54%; }
+  .groove { right: -3%; }
+}
+@media (max-width: 680px) {
+  .album-shelf { --count: 2.5; --gap: .85rem; }
+  .welcome { padding: 1.6rem 1.25rem; border-radius: 20px; }
+  .welcome > div { max-width: 100%; }
+  .welcome p { width: 58%; font-size: 14px; }
+  .groove { height: auto; width: 53%; right: -5%; top: 43%; }
+  .home-title { font-size: clamp(1.75rem, 8.4vw, 2.5rem); }
 }
