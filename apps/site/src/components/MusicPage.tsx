@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 
-import { getPlays, type MusicPageData } from "~/lib/api";
+import { getMoreMusicStats, getPlays, type MusicPageData } from "~/lib/api";
 import { useAuth } from "~/lib/auth";
 import { plural } from "~/lib/format";
 import { PERIOD_LABELS, type Period } from "~/lib/types";
@@ -10,13 +10,13 @@ import { FilterTabs } from "./FilterTabs";
 import { Header } from "./Header";
 import { PeriodTabs } from "./PeriodTabs";
 import { PlayList } from "./PlayList";
-import { ListenerRanking, TrackRanking } from "./Rankings";
+import { ListenerRanking, MoreRanking, TrackRanking } from "./Rankings";
 
 const MUSIC_PERIODS: Period[] = ["week", "month", "year", "all"];
 
 /** An artist, track or album: who listens to it most, and who just did. */
 export function MusicPage({
-  data: { music, stats, plays, profiles },
+  data: { music, stats, plays, profiles: _profiles },
   title,
   filter,
   children,
@@ -37,6 +37,7 @@ export function MusicPage({
     key: string;
     page: MusicPageData["plays"];
   } | null>();
+  const [profiles, setProfiles] = useState(_profiles);
 
   // when filtered to self, refetch page of plays filtered to current user dId
   useEffect(() => {
@@ -86,16 +87,47 @@ export function MusicPage({
           className={`grid items-start gap-4 md:grid-cols-2 ${isArtist ? "lg:grid-cols-3" : ""}`}
         >
           <Card title="Top listeners">
-            <ListenerRanking listeners={stats.listeners} profiles={profiles} />
+            <MoreRanking
+              initialItems={stats.listeners}
+              getMore={(offset) =>
+                getMoreMusicStats({ data: { music, period, offset } }).then(
+                  (page) => {
+                    setProfiles((prev) => ({ ...prev, ...page.profiles }));
+                    return page.stats.listeners;
+                  },
+                )
+              }
+              render={(listeners) => (
+                <ListenerRanking listeners={listeners} profiles={profiles} />
+              )}
+            />
           </Card>
           {!isTrack && (
             <Card title="Top tracks">
-              <TrackRanking tracks={stats.tracks} hideArtist />
+              <MoreRanking
+                initialItems={stats.tracks}
+                getMore={(offset) =>
+                  getMoreMusicStats({
+                    data: { music, period, offset },
+                  }).then(({ stats }) => stats.tracks)
+                }
+                render={(tracks) => <TrackRanking tracks={tracks} hideArtist />}
+              />
             </Card>
           )}
           {isArtist && (
             <Card title="Top albums">
-              <TrackRanking tracks={stats.releases} hideArtist />
+              <MoreRanking
+                initialItems={stats.releases}
+                getMore={(offset) =>
+                  getMoreMusicStats({
+                    data: { music, period, offset },
+                  }).then(({ stats }) => stats.releases)
+                }
+                render={(releases) => (
+                  <TrackRanking tracks={releases} hideArtist />
+                )}
+              />
             </Card>
           )}
           <div

@@ -1,9 +1,14 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 
+import { Avatar } from "~/components/Avatar";
 import { count, displayName, plural, profilePath } from "~/lib/format";
-import type { ArtistStat, Profiles, ReleaseStat, TrackStat } from "~/lib/types";
-import { Avatar } from "./Avatar";
+import {
+  type ArtistStat,
+  type Profiles,
+  type ReleaseStat,
+  type TrackStat,
+} from "~/lib/types";
 import { Empty } from "./Card";
 import { Cover } from "./Cover";
 import { AlbumLink, ArtistLink, TrackLink } from "./MusicLinks";
@@ -139,5 +144,63 @@ export function TrackRanking({
         );
       })}
     </List>
+  );
+}
+
+/** Wraps an artist, track, or release ranking component with a button that allows the user to load more */
+export function MoreRanking<TStats>({
+  initialItems,
+  getMore,
+  render,
+}: {
+  initialItems: TStats[];
+  getMore: (offset: number) => Promise<TStats[]>;
+  render: (items: TStats[]) => React.ReactNode;
+}) {
+  const [items, setItems] = useState<TStats[]>(initialItems);
+  const [source, setSource] = useState(initialItems);
+  const [canLoadMore, setCanLoadMore] = useState(initialItems.length === 10); // pagination guess
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
+
+  // prevent stale data
+  if (source !== initialItems) {
+    setSource(initialItems);
+    setItems(initialItems);
+    setCanLoadMore(initialItems.length === 10);
+  }
+
+  async function more() {
+    setLoading(true);
+    setError(false);
+    try {
+      const next = await getMore(items.length);
+      setItems((current) => [...current, ...next]);
+      setCanLoadMore(next.length === 10);
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <>
+      {render(items)}
+      {canLoadMore && (
+        <button
+          type="button"
+          onClick={more}
+          disabled={loading}
+          className="mt-3 w-full rounded-full border border-teal-500/30 py-2 text-sm font-medium text-teal-700 transition hover:bg-teal-500/10 disabled:opacity-60 dark:text-teal-300"
+        >
+          {loading
+            ? "Loading…"
+            : error
+              ? "Couldn't load more. Try again"
+              : "Load more"}
+        </button>
+      )}
+    </>
   );
 }
