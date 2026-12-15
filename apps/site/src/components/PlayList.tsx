@@ -78,7 +78,10 @@ export function PlayRow({
 
   return (
     <li className={`flex items-center gap-3 py-2 ${className}`}>
-      <Cover key={play.releaseMbId} releaseMbId={play.releaseMbId} />
+      <Cover
+        key={play.releaseMbId ?? play.coverMbId}
+        releaseMbId={play.releaseMbId ?? play.coverMbId}
+      />
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">
           <TrackLink artist={artist} track={play.trackName} />
