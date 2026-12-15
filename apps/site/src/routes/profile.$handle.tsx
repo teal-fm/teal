@@ -6,14 +6,20 @@ import { Header } from "~/components/Header";
 import { NowPlaying } from "~/components/NowPlaying";
 import { PeriodTabs } from "~/components/PeriodTabs";
 import { PlayList } from "~/components/PlayList";
-import { ArtistRanking, TrackRanking } from "~/components/Rankings";
+import {
+  ArtistRanking,
+  MoreRanking,
+  TrackRanking,
+} from "~/components/Rankings";
 import { TopListenerBadges } from "~/components/TopListenerBadges";
 import { YearInMusicLink } from "~/components/YearInMusic";
-import { getProfilePage } from "~/lib/api";
+import { getMoreActorStats, getProfilePage } from "~/lib/api";
 import { displayName, plural } from "~/lib/format";
-import { PERIOD_LABELS, periodOf, type Period } from "~/lib/types";
+import { ActorStats, PERIOD_LABELS, periodOf, type Period } from "~/lib/types";
 
 const PROFILE_PERIODS: Period[] = ["week", "month", "year", "all"];
+
+type RankingKey = "artists" | "tracks" | "releases";
 
 export const Route = createFileRoute("/profile/$handle")({
   validateSearch: (search: Record<string, unknown>): { period?: Period } => {
@@ -39,6 +45,12 @@ function ProfilePage() {
     Route.useLoaderData();
   const { period } = Route.useLoaderDeps();
   const name = displayName(profile, profile.did);
+  function createGetMore<TKey extends RankingKey>(key: TKey) {
+    return async (offset: number) =>
+      await getMoreActorStats({
+        data: { did: profile.did, period, offset },
+      }).then((page) => page[key]);
+  }
 
   return (
     <>
@@ -90,13 +102,25 @@ function ProfilePage() {
 
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           <Card title="Top artists">
-            <ArtistRanking artists={stats.artists} />
+            <MoreRanking
+              initialItems={stats.artists}
+              getMore={createGetMore("artists")}
+              render={(artists) => <ArtistRanking artists={artists} />}
+            />
           </Card>
           <Card title="Top tracks">
-            <TrackRanking tracks={stats.tracks} />
+            <MoreRanking<ActorStats["tracks"][number]>
+              initialItems={stats.tracks}
+              getMore={createGetMore("tracks")}
+              render={(tracks) => <TrackRanking tracks={tracks} />}
+            />
           </Card>
           <Card title="Top albums">
-            <TrackRanking tracks={stats.releases} />
+            <MoreRanking
+              initialItems={stats.releases}
+              getMore={createGetMore("releases")}
+              render={(releases) => <TrackRanking tracks={releases} />}
+            />
           </Card>
         </div>
 

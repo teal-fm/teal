@@ -2,7 +2,16 @@
 function handle()
   local limit = clamp(params.limit, 1, 100, 30)
   local args, bind = new_params()
-  local sql = "SELECT p.uri, p.did, p.rkey, p.played_at, r.record FROM teal_plays p"
+  -- cover_mbid: for a play with no release ID, the newest release ID of another
+  -- play of the same artist and album, found through the
+  -- teal_plays_artist_release index. Display only, never stored or returned
+  -- as the play's own releaseMbId.
+  local cover_fallback =
+    "COALESCE(p.release_mbid, (SELECT q.release_mbid FROM teal_plays q"
+    .. " WHERE lower(q.artist) = lower(p.artist) AND lower(q.release_name) = lower(p.release_name)"
+    .. " AND q.release_mbid IS NOT NULL ORDER BY q.played_at DESC LIMIT 1)) AS cover_mbid"
+  local sql = "SELECT p.uri, p.did, p.rkey, p.played_at, " .. cover_fallback
+    .. ", r.record FROM teal_plays p"
     .. " JOIN happyview_records r ON r.uri = p.uri WHERE true" .. period_filter("all", bind)
 
   local actor = str(params.did)
@@ -27,6 +36,9 @@ function handle()
   for _, row in ipairs(rows) do
     local play = play_of(row.uri, row.did, row.record)
     play.playedTime = row.played_at
+    if play.releaseMbId == nil then
+      play.coverMbId = str(row.cover_mbid)
+    end
     table.insert(plays, play)
   end
 

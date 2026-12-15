@@ -3,7 +3,7 @@
 -- teal_site_cache for MAX_AGE. Expired entries are swept now and then.
 local MAX_AGE = 900
 
-local function compute(period, top)
+local function compute(period, top, offset)
   -- Names as most listeners' clients write them. mode() skips NULLs.
   local all_args, bind_all = new_params()
   local about = db.raw(
@@ -30,7 +30,7 @@ local function compute(period, top)
   local total, listeners = 0, {}
   for i, row in ipairs(per_did) do
     total = total + (tonumber(row.plays) or 0)
-    if i <= limit then table.insert(listeners, row) end
+    if i > offset and i <= offset + limit then table.insert(listeners, row) end
   end
 
   local tracks, releases = {}, {}
@@ -67,13 +67,13 @@ local function compute(period, top)
   }
 end
 
-local function cache_key(period, limit)
+local function cache_key(period, limit, offset)
   local function part(value)
     return string.lower(str(value) or "")
   end
   -- \31 (unit separator) can't appear in a name the way "|" or ":" can.
   return "music:" .. table.concat(
-    { period, limit, part(params.artist), part(params.track), part(params.release) },
+    { period, limit, offset, part(params.artist), part(params.track), part(params.release) },
     "\31"
   )
 end
@@ -84,7 +84,8 @@ function handle()
   end
   local period = period_of(params.period, "all")
   local limit = clamp(params.limit, 1, 50, 10)
-  local key = cache_key(period, limit)
+  local offset = clamp(params.offset, 0, 1000000, 0)
+  local key = cache_key(period, limit, offset)
 
   return with_schema(function()
     local fresh_after = os.time() - MAX_AGE
@@ -94,7 +95,7 @@ function handle()
     )[1]
     if cached then return json.decode(cached.value) end
 
-    local result = compute(period, " LIMIT " .. limit)
+    local result = compute(period, " LIMIT " .. limit .. " OFFSET " .. offset, offset)
     -- Nothing played yet is a 404, and the first play should end it.
     if result.totalPlays == 0 then return result end
     db.raw(

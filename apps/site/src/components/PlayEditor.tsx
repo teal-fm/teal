@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowDown, ArrowUp, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Ellipsis, Plus, Trash2, X } from "lucide-react";
 
 import { useAuth } from "~/lib/auth";
 import { formatDateTime, mbid } from "~/lib/format";
@@ -51,12 +51,24 @@ export function PlayEditor({
   const { call } = useAuth();
   const dialog = useRef<HTMLDialogElement>(null);
   const [trackName, setTrackName] = useState(play.trackName);
+  const [trackDiscriminant, setTrackDiscriminant] = useState(
+    play.trackDiscriminant,
+  );
+  const [showTrackDiscriminant, setShowTrackDiscriminant] = useState(
+    !!play.trackDiscriminant,
+  );
   const [artists, setArtists] = useState<ArtistDraft[]>(() =>
     play.artists.length > 0
       ? play.artists.map((name, i) => draft(name, mbid(play.artistMbIds?.[i])))
       : [draft("")],
   );
   const [releaseName, setReleaseName] = useState(play.releaseName ?? "");
+  const [releaseDiscriminant, setReleaseDiscriminant] = useState(
+    play.releaseDiscriminant,
+  );
+  const [showReleaseDiscriminant, setShowReleaseDiscriminant] = useState(
+    !!play.releaseDiscriminant,
+  );
   const [recording, setRecording] = useState(() => linkOf(play.recordingMbId));
   const [release, setRelease] = useState(() => linkOf(play.releaseMbId));
   const [busy, setBusy] = useState<"save" | "delete">();
@@ -88,7 +100,9 @@ export function PlayEditor({
       .filter((artist) => artist.name);
     const edited = {
       trackName: trackName.trim(),
+      trackDiscriminant: trackDiscriminant?.trim() || undefined,
       releaseName: releaseName.trim() || undefined,
+      releaseDiscriminant: releaseDiscriminant?.trim() || undefined,
       // An empty ID unlinks.
       recordingMbId: recording?.id ?? "",
       releaseMbId: release?.id ?? "",
@@ -102,7 +116,9 @@ export function PlayEditor({
       onDone({
         ...play,
         trackName: edited.trackName,
+        trackDiscriminant: edited.trackDiscriminant,
         releaseName: edited.releaseName,
+        releaseDiscriminant: edited.releaseDiscriminant,
         artists: credits.map((artist) => artist.name),
         artistMbIds: credits.some((artist) => artist.mbid)
           ? credits.map((artist) => artist.mbid && `mbid:${artist.mbid}`)
@@ -193,10 +209,31 @@ export function PlayEditor({
         </div>
 
         <div>
-          <label htmlFor="play-track" className={label}>
-            Track
-          </label>
-          <div className="flex flex-wrap">
+          <div className="grid h-6 grid-cols-2 grid-rows-1 items-end gap-1">
+            <label htmlFor="play-track" className={label}>
+              Track
+            </label>
+            {showTrackDiscriminant && (
+              <label
+                htmlFor="play-track-discriminant"
+                className={`${label} flex items-center gap-1`}
+              >
+                Subtitle
+                <button
+                  type="button"
+                  aria-label="Remove track discriminant"
+                  onClick={() => {
+                    setTrackDiscriminant(undefined);
+                    setShowTrackDiscriminant(false);
+                  }}
+                  className="flex size-4 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-500/10"
+                >
+                  <X aria-hidden className="size-3" />
+                </button>
+              </label>
+            )}
+          </div>
+          <div className="flex gap-1">
             <input
               id="play-track"
               required
@@ -205,17 +242,32 @@ export function PlayEditor({
               onChange={(event) => setTrackName(event.target.value)}
               className={field}
             />
-            {play.trackDiscriminant && (
-              <span className="mt-1 ml-3 text-xs text-neutral-500 dark:text-teal-100/50">
-                ({play.trackDiscriminant})
-              </span>
+            {showTrackDiscriminant ? (
+              <input
+                id="play-track-discriminant"
+                maxLength={256}
+                value={trackDiscriminant}
+                onChange={(event) => setTrackDiscriminant(event.target.value)}
+                className={field}
+              />
+            ) : (
+              <button
+                type="button"
+                aria-label="Add track discriminant"
+                onClick={() => setShowTrackDiscriminant(true)}
+                className="rounded-lg px-2 text-neutral-500 hover:bg-neutral-500/10"
+              >
+                <Ellipsis aria-hidden className="size-5" />
+              </button>
             )}
           </div>
           <MusicBrainzField
             kind="recording"
             label="the track"
             linked={recording}
-            seed={[trackName.trim(), artistSeed].filter(Boolean).join(" ")}
+            seed={[trackName.trim(), trackDiscriminant?.trim(), artistSeed]
+              .filter(Boolean)
+              .join(" ")}
             suggestion={recordingSuggestion}
             onPick={pickRecording}
             onUnlink={() => setRecording(undefined)}
@@ -322,10 +374,31 @@ export function PlayEditor({
         </fieldset>
 
         <div>
-          <label htmlFor="play-release" className={label}>
-            Album
-          </label>
-          <div className="flex flex-wrap">
+          <div className="grid h-6 grid-cols-2 grid-rows-1 items-end gap-1">
+            <label htmlFor="play-release" className={label}>
+              Album
+            </label>
+            {showReleaseDiscriminant && (
+              <label
+                htmlFor="play-release-discriminant"
+                className={`${label} flex items-center gap-1`}
+              >
+                Subtitle
+                <button
+                  type="button"
+                  aria-label="Remove release discriminant"
+                  onClick={() => {
+                    setReleaseDiscriminant(undefined);
+                    setShowReleaseDiscriminant(false);
+                  }}
+                  className="flex size-4 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-500/10"
+                >
+                  <X aria-hidden className="size-3" />
+                </button>
+              </label>
+            )}
+          </div>
+          <div className="flex gap-1">
             <input
               id="play-release"
               maxLength={256}
@@ -333,17 +406,32 @@ export function PlayEditor({
               onChange={(event) => setReleaseName(event.target.value)}
               className={field}
             />
-            {play.releaseDiscriminant && (
-              <span className="mt-1 ml-3 text-xs text-neutral-500 dark:text-teal-100/50">
-                ({play.releaseDiscriminant})
-              </span>
+            {showReleaseDiscriminant ? (
+              <input
+                id="play-release-discriminant"
+                maxLength={256}
+                value={releaseDiscriminant}
+                onChange={(event) => setReleaseDiscriminant(event.target.value)}
+                className={field}
+              />
+            ) : (
+              <button
+                type="button"
+                aria-label="Add release discriminant"
+                onClick={() => setShowReleaseDiscriminant(true)}
+                className="shrink-0 rounded-lg px-2 text-neutral-500 hover:bg-neutral-500/10"
+              >
+                <Ellipsis aria-hidden className="size-5" />
+              </button>
             )}
           </div>
           <MusicBrainzField
             kind="release"
             label="the album"
             linked={release}
-            seed={[releaseName.trim(), artistSeed].filter(Boolean).join(" ")}
+            seed={[releaseName.trim(), releaseDiscriminant?.trim(), artistSeed]
+              .filter(Boolean)
+              .join(" ")}
             suggestion={releaseSuggestion}
             onPick={pickRelease}
             onUnlink={() => setRelease(undefined)}
