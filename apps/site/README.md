@@ -47,8 +47,9 @@ the PDS reads `/oauth-client-metadata.json`.
 - `scripts/fm.teal.site.*.lua`: the query handlers, plain SQL over `teal_plays`.
   Leaderboards are cached in `teal_site_cache` for 2 to 60 minutes, depending
   on the period. `fm.teal.site.getTopListenerArtists` keeps every artist's #1
-  listener in `teal_top_listeners`, rebuilt from all plays at most hourly in
-  the same way.
+  listener in `teal_top_listeners`, rebuilt from all plays at most daily.
+  A transaction lock keeps slow refreshes from running overlapping scans
+  and spilling multiple copies of the leaderboard to disk.
 - `scripts/fm.teal.site.updatePlay.lua`, `scripts/fm.teal.site.deletePlay.lua`:
   the procedures behind editing and deleting your own listens.
 - `scripts/prelude.lua`: helpers shared by all of the above. `sync.ts`

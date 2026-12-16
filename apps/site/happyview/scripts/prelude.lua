@@ -74,8 +74,7 @@ local function with_schema(fn)
   return fn()
 end
 
--- Work that's too slow to do while someone waits (leaderboards, top
--- listeners) is rebuilt by one request at a time. claim(key) is true when this
+-- Leaderboards are rebuilt by one request at a time. claim(key) is true when this
 -- request takes key's rebuild lock; a rebuild that dies frees it after
 -- LOCK_SECONDS.
 local LOCK_SECONDS = 300
