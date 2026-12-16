@@ -61,6 +61,14 @@ new index (create it yourself, with `CREATE INDEX CONCURRENTLY` in production),
 and the per-account counts in `teal_user_stats`, which a trigger keeps but which
 start empty (the backfill is in `prelude.lua`).
 
+For an existing installation with `rkey` at the end of `teal_plays_artist`,
+`teal_plays_artist_track` or `teal_plays_artist_release`, replace them one at a
+time. Build each definition from `prelude.lua` with `CREATE INDEX CONCURRENTLY`
+under a temporary name and check `pg_index.indisvalid` before swapping the
+names in a short transaction. Remove the superseded copy with `DROP INDEX
+CONCURRENTLY` after verifying the replacement. The global and per-account feed
+indexes still include `rkey`. No play backfill is needed for these changes.
+
 ### Local
 
 ```sh

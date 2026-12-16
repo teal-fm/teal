@@ -21,11 +21,12 @@ local SCHEMA = {
   )]],
   "CREATE INDEX IF NOT EXISTS teal_plays_played ON teal_plays (played_at DESC, rkey DESC)",
   "CREATE INDEX IF NOT EXISTS teal_plays_did_played ON teal_plays (did, played_at DESC, rkey DESC)",
-  "CREATE INDEX IF NOT EXISTS teal_plays_artist ON teal_plays (lower(artist), played_at DESC, rkey DESC)",
-  -- Track and album pages. with_schema only runs this list when a query
-  -- fails, so an existing database needs these built by hand (CONCURRENTLY).
-  "CREATE INDEX IF NOT EXISTS teal_plays_artist_track ON teal_plays (lower(artist), lower(track), played_at DESC, rkey DESC)",
-  "CREATE INDEX IF NOT EXISTS teal_plays_artist_release ON teal_plays (lower(artist), lower(release_name), played_at DESC, rkey DESC)",
+  -- Music pages seek by name and time. PostgreSQL can sort equal timestamps
+  -- by rkey on demand instead of storing that key in all three indexes.
+  -- The album and cover lookups both require a matching release name.
+  "CREATE INDEX IF NOT EXISTS teal_plays_artist ON teal_plays (lower(artist), played_at DESC)",
+  "CREATE INDEX IF NOT EXISTS teal_plays_artist_track ON teal_plays (lower(artist), lower(track), played_at DESC)",
+  "CREATE INDEX IF NOT EXISTS teal_plays_artist_release ON teal_plays (lower(artist), lower(release_name), played_at DESC) WHERE release_name IS NOT NULL",
   -- Leaderboards, recomputed once they go stale.
   [[CREATE TABLE IF NOT EXISTS teal_site_cache (
     key TEXT PRIMARY KEY,
@@ -289,7 +290,10 @@ local function index_play(uri, did, rkey, collection, record)
         uri = EXCLUDED.uri, stable = EXCLUDED.stable, played_at = EXCLUDED.played_at,
         track = EXCLUDED.track, artist = EXCLUDED.artist,
         release_name = EXCLUDED.release_name, release_mbid = EXCLUDED.release_mbid
-      WHERE teal_plays.uri = EXCLUDED.uri OR EXCLUDED.stable
+      -- A local edit can arrive again on the firehose. Avoid a second
+      -- heap version and index maintenance when the projection is unchanged.
+      WHERE (teal_plays.uri = EXCLUDED.uri OR EXCLUDED.stable)
+        AND teal_plays.* IS DISTINCT FROM EXCLUDED.*
     ]], {
       did, rkey, uri, collection == "fm.teal.feed.play" and 1 or 0, iso(played), play.trackName,
       play.artists[1] or "", play.releaseName or "", play.releaseMbId or "",
