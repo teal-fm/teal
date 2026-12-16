@@ -30,19 +30,19 @@ local function try_rebuild()
       WHERE teal_site_cache.computed_at < $6
       RETURNING value
     ), spelled AS (
-      SELECT p.artist, p.did, count(*) AS plays, min(p.played_at) AS first
-      FROM teal_plays p
+      SELECT p.artist, p.listener_id, count(*) AS plays, min(p.played_at) AS first
+      FROM teal_play_facts p
       WHERE EXISTS (SELECT FROM claimed) AND p.artist IS NOT NULL AND p.played_at <= $1
-      GROUP BY p.artist, p.did
+      GROUP BY p.artist, p.listener_id
     ), per AS (
-      SELECT lower(artist) AS key, did, sum(plays) AS plays, min(first) AS first
+      SELECT lower(artist) AS key, listener_id, sum(plays) AS plays, min(first) AS first
       FROM spelled GROUP BY 1, 2
     ), ranked AS (
-      SELECT key, did, plays,
-        row_number() OVER (PARTITION BY key ORDER BY plays DESC, first, did) AS rank,
+      SELECT key, l.did, plays,
+        row_number() OVER (PARTITION BY key ORDER BY plays DESC, first, l.did) AS rank,
         count(*) OVER (PARTITION BY key) AS listeners,
         sum(plays) OVER (PARTITION BY key) AS total
-      FROM per
+      FROM per JOIN teal_listeners l ON l.id = per.listener_id
     ), names AS (
       SELECT DISTINCT ON (key) key, artist
       FROM (SELECT lower(artist) AS key, artist, sum(plays) AS plays FROM spelled GROUP BY 1, 2) s
@@ -68,7 +68,7 @@ local function try_rebuild()
           EXCLUDED.listeners, EXCLUDED.total_plays)
     )
     SELECT value FROM claimed
-  ]], { iso(started + 600), MIN_LISTENERS, KEY, now(), started, started - MAX_AGE })[1]
+  ]], { started + 600, MIN_LISTENERS, KEY, now(), started, started - MAX_AGE })[1]
 end
 
 function handle()

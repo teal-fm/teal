@@ -12,18 +12,19 @@ local function compute(period, top, offset)
         mode() WITHIN GROUP (ORDER BY p.track) AS track,
         mode() WITHIN GROUP (ORDER BY p.release_name) AS release_name,
         mode() WITHIN GROUP (ORDER BY p.release_mbid) AS release_mbid
-      FROM teal_plays p WHERE true]] .. music_filter(params, bind_all) .. period_filter("all", bind_all),
+      FROM teal_play_facts p WHERE true]] .. music_filter(params, bind_all) .. period_filter("all", bind_all),
     all_args
   )[1] or {}
 
   local args, bind = new_params()
-  local plays = " FROM teal_plays p WHERE true" .. music_filter(params, bind) .. period_filter(period, bind)
+  local plays = " FROM teal_play_facts p WHERE true" .. music_filter(params, bind) .. period_filter(period, bind)
 
   -- Every listener's count, which also gives the totals. Ties go to whoever
   -- listened first, as for top-listener badges.
   local per_did = db.raw(
-    "SELECT p.did, count(*) AS plays" .. plays
-      .. " GROUP BY p.did ORDER BY plays DESC, min(p.played_at), p.did",
+    "SELECT l.did, s.plays FROM (SELECT p.listener_id, count(*) AS plays, min(p.played_at) AS first" .. plays
+      .. " GROUP BY p.listener_id) s JOIN teal_listeners l ON l.id = s.listener_id"
+      .. " ORDER BY s.plays DESC, s.first, l.did",
     args
   )
   local limit = tonumber(string.match(top, "%d+")) or 10
@@ -37,7 +38,7 @@ local function compute(period, top, offset)
   if not str(params.track) then
     tracks = db.raw(
       [[SELECT mode() WITHIN GROUP (ORDER BY p.track) AS "trackName", max(p.artist) AS artist,
-          max(p.release_mbid) AS "releaseMbId", count(*) AS plays, count(DISTINCT p.did) AS listeners]]
+          max(p.release_mbid) AS "releaseMbId", count(*) AS plays, count(DISTINCT p.listener_id) AS listeners]]
         .. plays .. " GROUP BY lower(p.track) ORDER BY plays DESC, lower(p.track)" .. top,
       args
     )

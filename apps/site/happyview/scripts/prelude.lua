@@ -3,30 +3,10 @@
 
 -- HappyView keeps each record as JSON text, which is too slow to aggregate
 -- across millions of plays. The record script copies the few fields the site
--- needs into teal_plays as plays are indexed, one row per (did, rkey): an
+-- needs into teal_listens as plays are indexed, one row per (did, rkey): an
 -- account that moved off the alpha namespace often holds the same play in
 -- both collections under the same rkey, and the stable copy wins.
 local SCHEMA = {
-  [[CREATE TABLE IF NOT EXISTS teal_plays (
-    did TEXT NOT NULL,
-    rkey TEXT NOT NULL,
-    uri TEXT NOT NULL,
-    stable BOOLEAN NOT NULL,
-    played_at TEXT COLLATE "C" NOT NULL,
-    track TEXT NOT NULL,
-    artist TEXT,
-    release_name TEXT,
-    release_mbid TEXT,
-    PRIMARY KEY (did, rkey)
-  )]],
-  "CREATE INDEX IF NOT EXISTS teal_plays_played ON teal_plays (played_at DESC, rkey DESC)",
-  "CREATE INDEX IF NOT EXISTS teal_plays_did_played ON teal_plays (did, played_at DESC, rkey DESC)",
-  -- Music pages seek by name and time. PostgreSQL can sort equal timestamps
-  -- by rkey on demand instead of storing that key in all three indexes.
-  -- The album and cover lookups both require a matching release name.
-  "CREATE INDEX IF NOT EXISTS teal_plays_artist ON teal_plays (lower(artist), played_at DESC)",
-  "CREATE INDEX IF NOT EXISTS teal_plays_artist_track ON teal_plays (lower(artist), lower(track), played_at DESC)",
-  "CREATE INDEX IF NOT EXISTS teal_plays_artist_release ON teal_plays (lower(artist), lower(release_name), played_at DESC) WHERE release_name IS NOT NULL",
   -- Leaderboards, recomputed once they go stale.
   [[CREATE TABLE IF NOT EXISTS teal_site_cache (
     key TEXT PRIMARY KEY,
@@ -43,24 +23,8 @@ local SCHEMA = {
     total_plays INTEGER NOT NULL
   )]],
   "CREATE INDEX IF NOT EXISTS teal_top_listeners_did ON teal_top_listeners (did, listeners DESC, total_plays DESC)",
-  -- Each account's play count, kept by a trigger so profiles and the all-time
-  -- boards don't count millions of rows. An existing database needs it
-  -- backfilled by hand, under a lock that holds off writes:
-  --   INSERT INTO teal_user_stats SELECT did, count(*) FROM teal_plays GROUP BY did
   "CREATE TABLE IF NOT EXISTS teal_user_stats (did TEXT PRIMARY KEY, plays BIGINT NOT NULL) WITH (fillfactor = 50)",
-  [[CREATE OR REPLACE FUNCTION teal_count_plays() RETURNS trigger LANGUAGE plpgsql AS $fn$
-    BEGIN
-      IF TG_OP = 'INSERT' THEN
-        INSERT INTO teal_user_stats AS s (did, plays) VALUES (NEW.did, 1)
-          ON CONFLICT (did) DO UPDATE SET plays = s.plays + 1;
-      ELSE
-        UPDATE teal_user_stats SET plays = plays - 1 WHERE did = OLD.did;
-      END IF;
-      RETURN NULL;
-    END
-  $fn$]],
-  [[CREATE OR REPLACE TRIGGER teal_plays_count AFTER INSERT OR DELETE ON teal_plays
-    FOR EACH ROW EXECUTE FUNCTION teal_count_plays()]],
+  -- STORAGE_SCHEMA
 }
 
 -- Runs fn, creating the site's tables first if fn failed for want of them.
@@ -69,6 +33,14 @@ local function with_schema(fn)
   local ok, result = pcall(fn)
   if ok then return result end
   if not string.find(tostring(result), "teal_", 1, true) then error(result, 0) end
+  -- Never create an empty projection over a legacy installation, or replace
+  -- its routing triggers while an online migration is in progress.
+  local state = db.raw([[SELECT CASE
+      WHEN to_regclass('teal_plays') IS NOT NULL THEN 'legacy'
+      WHEN to_regclass('teal_listens') IS NOT NULL AND EXISTS (
+        SELECT FROM pg_trigger WHERE tgrelid=to_regclass('teal_listens') AND tgname='teal_route'
+      ) THEN 'ready' ELSE 'empty' END AS storage]])[1]
+  if state and state.storage ~= "empty" then error(result, 0) end
   for _, statement in ipairs(SCHEMA) do
     pcall(db.raw, statement)
   end
@@ -109,7 +81,7 @@ local function period_of(value, default)
   return default
 end
 
--- played_at is always "YYYY-MM-DDTHH:MM:SSZ", so it sorts and compares as text.
+-- Only the API and its cursors use formatted UTC timestamps.
 local function iso(t)
   return os.date("!%Y-%m-%dT%H:%M:%SZ", t)
 end
@@ -126,10 +98,10 @@ end
 -- Plays stamped in the future are clock mistakes, so every period stops at now.
 local function period_filter(period, bind)
   local now = os.time()
-  local sql = " AND p.played_at <= " .. bind(iso(now + 600))
+  local sql = " AND p.played_at <= " .. bind(now + 600)
   local span = PERIODS[period]
   if span then
-    sql = sql .. " AND p.played_at >= " .. bind(iso(now - span))
+    sql = sql .. " AND p.played_at >= " .. bind(now - span)
   end
   return sql
 end
@@ -139,16 +111,21 @@ local function str(value)
   return nil
 end
 
--- Limits plays to an artist, or to one of their tracks or albums. Names match
--- in any case, since clients disagree on it ("Charli xcx", "Charli XCX").
+-- The compact indexes use 32-bit hashes. Always recheck the original
+-- case-insensitive predicate so collisions can never mix different names.
+local function same_name(column, value)
+  local a, b = "lower(" .. column .. ")", "lower(" .. value .. ")"
+  return "hashtext(" .. a .. ") = hashtext(" .. b .. ") AND " .. a .. " = " .. b
+end
+
 -- A play counts towards its first artist only, as on the leaderboards.
 local function music_filter(query, bind)
   local artist = str(query.artist)
   if not artist then return "" end
-  local sql = " AND lower(p.artist) = lower(" .. bind(artist) .. ")"
+  local sql = " AND " .. same_name("p.artist", bind(artist))
   local track, release = str(query.track), str(query.release)
-  if track then sql = sql .. " AND lower(p.track) = lower(" .. bind(track) .. ")" end
-  if release then sql = sql .. " AND lower(p.release_name) = lower(" .. bind(release) .. ")" end
+  if track then sql = sql .. " AND " .. same_name("p.track", bind(track)) end
+  if release then sql = sql .. " AND " .. same_name("p.release_name", bind(release)) end
   return sql
 end
 
@@ -244,7 +221,9 @@ end
 
 -- Unix seconds from playedTime, which clients write as ISO 8601 (with or
 -- without a zone, which then means UTC) and occasionally as a Unix number.
-local function parse_time(value)
+-- A key-derived time can fall outside the range accepted for playedTime.
+-- Let the pagination cursor carry those timestamps back unchanged.
+local function parse_time(value, cursor)
   local n = tonumber(value)
   if n then
     if n > 1e11 then n = n / 1000 end
@@ -257,7 +236,7 @@ local function parse_time(value)
     string.match(value, "^(%d%d%d%d)%-(%d%d)%-(%d%d)[Tt ](%d%d):(%d%d):?(%d*)(.*)$")
   if not y then return nil end
   y, mo, d, h, mi, s = tonumber(y), tonumber(mo), tonumber(d), tonumber(h), tonumber(mi), tonumber(s) or 0
-  if y < 2000 or y > 2100 or mo < 1 or mo > 12 or d < 1 or d > 31 or h > 23 or mi > 59 or s > 60 then
+  if (not cursor and (y < 2000 or y > 2100)) or mo < 1 or mo > 12 or d < 1 or d > 31 or h > 23 or mi > 59 or s > 60 then
     return nil
   end
 
@@ -274,7 +253,7 @@ end
 
 local PLAY_COLLECTIONS = { ["fm.teal.feed.play"] = true, ["fm.teal.alpha.feed.play"] = true }
 
--- Copies one play into teal_plays. Called by the record script as plays are
+-- Copies one play into teal_listens. Called by the record script as plays are
 -- indexed and by the edit procedure, so an edit shows without waiting for the
 -- firehose to echo it back.
 local function index_play(uri, did, rkey, collection, record)
@@ -284,18 +263,10 @@ local function index_play(uri, did, rkey, collection, record)
   -- NULLIF turns them back into NULL. Booleans arrive as integers.
   with_schema(function()
     db.raw([[
-      INSERT INTO teal_plays (did, rkey, uri, stable, played_at, track, artist, release_name, release_mbid)
+      INSERT INTO teal_listens (did, rkey, uri, stable, played_at, track, artist, release_name, release_mbid)
       VALUES ($1, $2, $3, $4::integer = 1, $5, $6, NULLIF($7, ''), NULLIF($8, ''), NULLIF($9, ''))
-      ON CONFLICT (did, rkey) DO UPDATE SET
-        uri = EXCLUDED.uri, stable = EXCLUDED.stable, played_at = EXCLUDED.played_at,
-        track = EXCLUDED.track, artist = EXCLUDED.artist,
-        release_name = EXCLUDED.release_name, release_mbid = EXCLUDED.release_mbid
-      -- A local edit can arrive again on the firehose. Avoid a second
-      -- heap version and index maintenance when the projection is unchanged.
-      WHERE (teal_plays.uri = EXCLUDED.uri OR EXCLUDED.stable)
-        AND teal_plays.* IS DISTINCT FROM EXCLUDED.*
     ]], {
-      did, rkey, uri, collection == "fm.teal.feed.play" and 1 or 0, iso(played), play.trackName,
+      did, rkey, uri, collection == "fm.teal.feed.play" and 1 or 0, played, play.trackName,
       play.artists[1] or "", play.releaseName or "", play.releaseMbId or "",
     })
   end)
@@ -307,7 +278,7 @@ local function unindex_play(uri)
   local did, rkey = string.match(str(uri) or "", "^at://([^/]+)/[^/]+/([^/]+)$")
   if not did then return end
   with_schema(function()
-    db.raw("DELETE FROM teal_plays WHERE did = $1 AND rkey = $2 AND uri = $3", { did, rkey, uri })
+    db.raw("DELETE FROM teal_listens WHERE listener_id = (SELECT id FROM teal_listeners WHERE did = $1) AND rkey = $2 AND uri = $3", { did, rkey, uri })
   end)
 end
 

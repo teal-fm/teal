@@ -1,0 +1,5 @@
+CREATE OR REPLACE TRIGGER teal_facts_count AFTER INSERT OR DELETE ON teal_play_facts
+  FOR EACH ROW EXECUTE FUNCTION teal_count_facts();
+-- next
+CREATE OR REPLACE TRIGGER teal_route INSTEAD OF INSERT OR DELETE ON teal_listens
+  FOR EACH ROW EXECUTE FUNCTION teal_write_listen();

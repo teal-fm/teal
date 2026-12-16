@@ -70,7 +70,19 @@ async function syncLexicons(backfill: boolean) {
 
 async function syncScripts() {
   const dir = join(root, "scripts");
-  const prelude = await readFile(join(dir, "prelude.lua"), "utf8");
+  // The same SQL bootstraps fresh installations and upgrades existing ones.
+  // HappyView runs one statement per db.raw call, including function bodies.
+  const storage = await Promise.all(
+    ["tables", "indexes", "writes", "activate"].map((file) =>
+      readFile(join(root, "storage", file + ".sql"), "utf8"),
+    ),
+  );
+  const statements = storage.flatMap((sql) => sql.split(/^-- next$/m));
+  const schema = statements.map((sql) => `[==[${sql.trim()}]==]`).join(",\n");
+  const prelude = (await readFile(join(dir, "prelude.lua"), "utf8")).replace(
+    "-- STORAGE_SCHEMA",
+    () => schema,
+  );
   const files = (await readdir(dir)).filter(
     (file) => file.endsWith(".lua") && file !== "prelude.lua",
   );

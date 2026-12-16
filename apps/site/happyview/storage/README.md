@@ -1,0 +1,43 @@
+# Compact listening history
+
+HappyView owns the original records in `happyview_records`. Only the site's
+derived data changes. A fresh install gets the SQL in this directory from
+`sync.ts`. The `-- next` lines delimit individual statements for HappyView.
+
+## Upgrade an existing site
+
+Run the SQL files below with `psql -X -v ON_ERROR_STOP=1 -f <file>` from this
+directory, in order. Use the schema that owns the existing site tables. Keep
+the old scripts running through step 4. Avoid other deploys during the move.
+
+1. Check backups, available disk for both copies, index sorts and WAL, and
+   that `teal_user_stats` covers all DIDs. Run `tables.sql`, then
+   `migrate/capture.sql`. The trigger records changed keys while the old
+   table continues to serve traffic.
+2. Run `migrate/copy.sql`. It compares every field of each copied row
+   against one snapshot, then compares both counts. Any mismatch rolls back
+   the copy. Leave capture enabled if retrying.
+3. Run `indexes.sql` on the inactive table, monitoring free space between
+   builds. Run `ANALYZE teal_listeners; ANALYZE teal_play_facts;` then
+   `writes.sql`.
+4. Run `migrate/mirror.sql` then `migrate/replay.sql` outside a transaction.
+   New writes now update both projections atomically. Replay locks out
+   writers briefly for each batch of 50 keys. A retry resumes with the
+   unprocessed keys. Run `migrate/check.sql` and check the query plans.
+5. Sync the scripts with `node sync.ts --no-backfill` from the parent
+   directory. Check artist, track, album and account history, cursor pages,
+   rankings, live ingestion and script errors. Before switching, a rollback
+   only requires restoring the previous scripts. The legacy table still
+   receives all writes.
+6. Once all writers use the new scripts, run `migrate/switch.sql` to move
+   writes and counting together. Confirm new plays are visible, then run
+   `migrate/check.sql` again. Keep using the new scripts after this step.
+   The legacy table is now frozen. Rolling back would require rebuilding
+   it from `teal_listens` before re-enabling legacy writes.
+7. After verifying the new projection, run `migrate/retire.sql` to remove
+   only the old derived table and migration objects. Check disk usage and
+   confirm there are no invalid indexes.
+
+Run `psql -X -f test.sql` in a disposable database to exercise the migration,
+including edits during the copy, deletes, stable and alpha precedence,
+duplicate writes, and account counts.

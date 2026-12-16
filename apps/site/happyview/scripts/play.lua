@@ -1,5 +1,5 @@
 -- record.index:fm.teal.feed.play and record.index:fm.teal.alpha.feed.play.
--- Copies each play into teal_plays (see prelude.lua) and lets HappyView store
+-- Copies each play into teal_listens (see prelude.lua) and lets HappyView store
 -- the record as usual.
 
 function handle()
