@@ -26,9 +26,11 @@ the old scripts running through step 4. Avoid other deploys during the move.
    unprocessed keys. Run `migrate/check.sql` and check the query plans.
 5. Sync the scripts with `node sync.ts --no-backfill` from the parent
    directory. Check artist, track, album and account history, cursor pages,
-   rankings, live ingestion and script errors. Before switching, a rollback
-   only requires restoring the previous scripts. The legacy table still
-   receives all writes.
+   rankings, live ingestion and script errors. If you run `happyview-watchdog`,
+   deploy [watchdog.ts](../watchdog.ts) to that Railway Function separately
+   while both tables receive writes. Run it once and check that the
+   `newest` row in `teal_watchdog` advances with new plays. To roll back
+   before switching, restore the previous scripts and watchdog together.
 6. Once all writers use the new scripts, run `migrate/switch.sql` to move
    writes and counting together. Confirm new plays are visible, then run
    `migrate/check.sql` again. Keep using the new scripts after this step.

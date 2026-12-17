@@ -58,6 +58,11 @@ the PDS reads `/oauth-client-metadata.json`.
   the procedures behind editing and deleting your own listens.
 - `scripts/prelude.lua`: helpers shared by all of the above. `sync.ts`
   prepends it to each script, since the sandbox has no `require`.
+- [`watchdog.ts`](happyview/watchdog.ts) runs every five minutes as the
+  `happyview-watchdog` Railway Function. It checks the latest play in
+  `teal_play_facts` and restarts HappyView if indexing stalls. Deploy this file
+  separately in Railway whenever its query changes. `hv:sync` only updates
+  HappyView's scripts and lexicons.
 
 Fresh installations create the schema on first use. Before syncing these
 scripts to a database with the legacy `teal_plays` table, follow the
