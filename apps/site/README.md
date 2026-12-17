@@ -27,7 +27,7 @@ tokens) stays in that browser. It asks for `atproto` plus write access to the
 two play collections only. Edits and deletes call two HappyView procedures,
 `fm.teal.site.updatePlay` and `fm.teal.site.deletePlay`. Their scripts check
 that the play is the caller's, write to the caller's PDS (both twins, when a
-play is in both collections), and update `teal_plays` straight away.
+play is in both collections), and update the listening history straight away.
 
 Locally the site is an atproto loopback client, which needs no published
 metadata but has to run on `127.0.0.1` (signing in from `localhost` moves you
@@ -41,24 +41,27 @@ the PDS reads `/oauth-client-metadata.json`.
 - `lexicons/`: both play collections (`fm.teal.feed.play` and the older
   `fm.teal.alpha.feed.play`) plus the site's queries.
 - `scripts/play.lua`: a record script on both play collections. It copies each
-  play into a narrow `teal_plays` table: one row per play (the stable copy wins
-  over an alpha twin), with a normalized UTC `played_at`. HappyView stores
-  records as JSON text, which is far too slow to aggregate directly.
-- `scripts/fm.teal.site.*.lua`: the query handlers, plain SQL over `teal_plays`.
-  Leaderboards are cached in `teal_site_cache` for 2 to 60 minutes, depending
+  play into `teal_play_facts` via `teal_listens`. The stable copy wins over an
+  alpha twin. Timestamps are Unix seconds internally and ISO 8601 at the API.
+  HappyView retains each original JSON record.
+- `storage/` holds the projection schema, migration and regression test.
+  `teal_listeners` maps integer keys to DIDs. The `teal_listens` view rebuilds
+  each URI from the DID, collection and original record key. Music indexes
+  store 32-bit name hashes and timestamps. Queries check the full names too.
+- `scripts/fm.teal.site.*.lua`: the query handlers, plain SQL over the projection.
+  Leaderboards are cached in `teal_site_cache` for 2 minutes to a day, depending
   on the period. `fm.teal.site.getTopListenerArtists` keeps every artist's #1
-  listener in `teal_top_listeners`, rebuilt from all plays at most hourly in
-  the same way.
+  listener in `teal_top_listeners`, rebuilt from all plays at most daily.
+  A transaction lock keeps slow refreshes from running overlapping scans
+  and spilling multiple copies of the leaderboard to disk.
 - `scripts/fm.teal.site.updatePlay.lua`, `scripts/fm.teal.site.deletePlay.lua`:
   the procedures behind editing and deleting your own listens.
 - `scripts/prelude.lua`: helpers shared by all of the above. `sync.ts`
   prepends it to each script, since the sandbox has no `require`.
 
-The scripts create their tables and indexes the first time they need them, so
-there's no SQL to run by hand. The exceptions come once `teal_plays` exists: a
-new index (create it yourself, with `CREATE INDEX CONCURRENTLY` in production),
-and the per-account counts in `teal_user_stats`, which a trigger keeps but which
-start empty (the backfill is in `prelude.lua`).
+Fresh installations create the schema on first use. Before syncing these
+scripts to a database with the legacy `teal_plays` table, follow the
+[online migration](happyview/storage/README.md).
 
 ### Local
 
@@ -108,7 +111,7 @@ pnpm dev   # http://127.0.0.1:3005
   `shared_buffers=1GB`, `effective_cache_size=3GB`, `work_mem=32MB`,
   `maintenance_work_mem=256MB`, `autovacuum_work_mem=128MB`, `jit=off`,
   `checkpoint_timeout=15min`, `max_wal_size=4GB`, `wal_compression=lz4` and
-  `track_io_timing=on`. `teal_plays` and `happyview_records` vacuum after 1% new
+  `track_io_timing=on`. `teal_play_facts` and `happyview_records` vacuum after 1% new
   rows rather than 20%. Railway treats hand-set config as outside its support.
 - **Keys:** the super user is the site owner's DID, and the sync API key is in
   `.prod.vars` (gitignored). Sync against production with
@@ -119,7 +122,7 @@ pnpm dev   # http://127.0.0.1:3005
   Detach `teal.fm` from the Worker and point it back there.
 
 Re-run `pnpm hv:sync` whenever a lexicon or script changes. If `play.lua`
-changes how it fills `teal_plays`, backfill again to rebuild existing rows.
+changes how it fills `teal_play_facts`, backfill again to rebuild existing rows.
 
 ## Pages
 

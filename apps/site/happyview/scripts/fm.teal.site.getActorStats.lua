@@ -11,7 +11,8 @@ function handle()
     local total = db.raw("SELECT plays FROM teal_user_stats WHERE did = $1", { actor })[1]
 
     local args, bind = new_params()
-    local mine = " FROM teal_plays p WHERE p.did = " .. bind(actor) .. period_filter(period, bind)
+    local mine = " FROM teal_play_facts p WHERE p.listener_id = (SELECT id FROM teal_listeners WHERE did = "
+      .. bind(actor) .. ")" .. period_filter(period, bind)
 
     local plays = db.raw("SELECT count(*) AS plays" .. mine, args)[1]
 

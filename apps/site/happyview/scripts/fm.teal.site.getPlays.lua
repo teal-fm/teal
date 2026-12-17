@@ -4,27 +4,29 @@ function handle()
   local args, bind = new_params()
   -- cover_mbid: for a play with no release ID, the newest release ID of another
   -- play of the same artist and album, found through the
-  -- teal_plays_artist_release index. Display only, never stored or returned
+  -- teal_facts_release index. Display only, never stored or returned
   -- as the play's own releaseMbId.
   local cover_fallback =
-    "COALESCE(p.release_mbid, (SELECT q.release_mbid FROM teal_plays q"
-    .. " WHERE lower(q.artist) = lower(p.artist) AND lower(q.release_name) = lower(p.release_name)"
+    "COALESCE(p.release_mbid, (SELECT q.release_mbid FROM teal_play_facts q"
+    .. " WHERE " .. same_name("q.artist", "p.artist")
+    .. " AND " .. same_name("q.release_name", "p.release_name")
     .. " AND q.release_mbid IS NOT NULL ORDER BY q.played_at DESC LIMIT 1)) AS cover_mbid"
   local sql = "SELECT p.uri, p.did, p.rkey, p.played_at, " .. cover_fallback
-    .. ", r.record FROM teal_plays p"
+    .. ", r.record FROM teal_listens p"
     .. " JOIN happyview_records r ON r.uri = p.uri WHERE true" .. period_filter("all", bind)
 
   local actor = str(params.did)
   if actor then
-    sql = sql .. " AND p.did = " .. bind(actor)
+    sql = sql .. " AND p.listener_id = (SELECT id FROM teal_listeners WHERE did = " .. bind(actor) .. ")"
   end
   sql = sql .. music_filter(params, bind)
 
   local cursor = str(params.cursor)
   if cursor then
     local played, key = string.match(cursor, "^(.+)|([^|]+)$")
-    if played then
-      sql = sql .. " AND (p.played_at, p.rkey) < (" .. bind(played) .. ", " .. bind(key) .. ")"
+    local seconds = played and parse_time(played, true)
+    if seconds then
+      sql = sql .. " AND (p.played_at, p.rkey) < (" .. bind(seconds) .. ", " .. bind(key) .. ")"
     end
   end
 
@@ -35,7 +37,7 @@ function handle()
   local plays = {}
   for _, row in ipairs(rows) do
     local play = play_of(row.uri, row.did, row.record)
-    play.playedTime = row.played_at
+    play.playedTime = iso(tonumber(row.played_at))
     if play.releaseMbId == nil then
       play.coverMbId = str(row.cover_mbid)
     end
@@ -45,6 +47,6 @@ function handle()
   local last = rows[#rows]
   return {
     plays = toarray(plays),
-    cursor = (#rows == limit and last) and (last.played_at .. "|" .. last.rkey) or nil,
+    cursor = (#rows == limit and last) and (iso(tonumber(last.played_at)) .. "|" .. last.rkey) or nil,
   }
 end
