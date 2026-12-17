@@ -115,7 +115,11 @@ end
 -- case-insensitive predicate so collisions can never mix different names.
 local function same_name(column, value)
   local a, b = "lower(" .. column .. ")", "lower(" .. value .. ")"
-  return "hashtext(" .. a .. ") = hashtext(" .. b .. ") AND " .. a .. " = " .. b
+  -- Treat a missing name as a failed recheck. COALESCE also keeps Postgres
+  -- from estimating the name and its hash as two independent equalities,
+  -- which can make it sort an artist's entire history for a single page.
+  return "hashtext(" .. a .. ") = hashtext(" .. b .. ")"
+    .. " AND COALESCE(" .. a .. " = " .. b .. ", false)"
 end
 
 -- A play counts towards its first artist only, as on the leaderboards.
