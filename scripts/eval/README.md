@@ -51,9 +51,12 @@ and the **improved** pipeline (multi-stage search with cleaning and
 ranking). It checks whether the correct
 recording MBID appears in the results and at what position.
 
-The search comparison counts actual HTTP attempts, including retries and
-artist alias lookups. Cache hits make no requests. When either arm is
-unavailable, the run excludes that pair and reports how many pairs were
+The search comparison counts actual HTTP attempts, including retries,
+artist alias lookups and translated work lookups. Cache hits make no requests.
+A strong match can take one request. A miss with a cleaned title, a release
+and a CJK artist can take seven before retries, including the artist lookup.
+
+When either arm is unavailable, the run excludes that pair and reports how many pairs were
 excluded. A successful response with zero results stays in the comparison
 and can be cached. The search and evaluation cache versions exclude earlier
 entries that could contain outages recorded as misses.

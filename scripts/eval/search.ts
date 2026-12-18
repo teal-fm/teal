@@ -5,6 +5,7 @@ import {
   fetchMusicBrainzRecordings,
   MusicBrainzUnavailableError,
   resolveArtistAlias,
+  resolveOriginalTitle,
   searchStage,
 } from "../../packages/client/src/musicbrainzSearchUtils.js";
 import { searchRecordings } from "../../packages/client/src/searchOrchestrator.js";
@@ -13,7 +14,7 @@ type StageCache = Pick<LastFMCache, "getSearchResults" | "setSearchResults">;
 
 const requestSignal: typeof AbortSignal & { timeout?: (ms: number) => AbortSignal } = AbortSignal;
 
-// Count the actual fetches for both recording and artist requests, including retries.
+// Count every MusicBrainz fetch, including work lookups and retries.
 function measuredFetch(metrics?: APIMetrics, onRequest?: () => void): typeof fetch {
   return async (input, init) => {
     const started = Date.now();
@@ -106,7 +107,10 @@ export function improvedSearchWithConfig(
     config,
     (track, artist, release, strategy) =>
       cachedSearchStage(track, artist, release, strategy, cache, fetcher),
-    { resolveAlias: (name) => resolveArtistAlias(name, { fetcher, failOnError: true }) },
+    {
+      resolveAlias: (name) => resolveArtistAlias(name, { fetcher, failOnError: true }),
+      resolveTitle: (id) => resolveOriginalTitle(id, { fetcher, failOnError: true }),
+    },
   );
 }
 

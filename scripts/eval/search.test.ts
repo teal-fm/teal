@@ -56,3 +56,29 @@ test("an unavailable alias leaves healthy responses reusable without scoring a m
   assert.equal(recovery.result.apiCallsImproved, 2);
   assert.equal(recovery.metrics.musicbrainzCalls, 2);
 });
+
+test("the evaluator counts translated work lookups and excludes a failed lookup", async (t) => {
+  const config = { enableCleaning: true, enableFuzzy: true, enableMultiStage: true };
+  const metrics = createAPIMetrics();
+
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    const url = new URL(input);
+
+    if (url.pathname === "/ws/2/recording/translated") return new Response(null, { status: 502 });
+
+    const recordings = url.searchParams.get("query")?.includes("release:") ? [] : [{
+      id: "translated", title: "Soundtrack Song (English ver.)", score: 100,
+      "artist-credit": [{ name: "Example Artist" }],
+    }];
+
+    return Response.json({ recordings });
+  });
+
+  const result = await compareSearches(
+    "Soundtrack Song - movie ver.", "Example Artist", "Example Album", config, undefined, metrics,
+  );
+
+  assert.equal(result.status, "unavailable");
+  // Baseline, album search, unrestricted search and recording lookup.
+  assert.equal(metrics.musicbrainzCalls, 4);
+});

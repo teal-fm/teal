@@ -13,7 +13,7 @@ const CACHE_DIR = join(homedir(), ".teal_eval_cache");
 const DB_PATH = join(CACHE_DIR, "lastfm_eval.db");
 
 // Bump this when evaluation logic changes in a way that should invalidate cached evaluation results.
-const EVALUATION_LOGIC_VERSION = "v29-successful-search-pairs";
+const EVALUATION_LOGIC_VERSION = "v30-recording-editions";
 
 // Earlier caches could not distinguish an outage from a successful empty response.
 const SEARCH_CACHE_VERSION = "successful-search-v1";

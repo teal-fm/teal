@@ -21,6 +21,7 @@ import {
   PARTIAL_THRESHOLD,
   hasCJK,
   resolveArtistAlias,
+  resolveOriginalTitle,
 } from "./musicbrainzSearchUtils";
 import {
   rankMultiStageResults,
@@ -36,6 +37,7 @@ export interface SearchConfig {
 interface SearchProgress {
   signal?: AbortSignal;
   resolveAlias?: typeof resolveArtistAlias;
+  resolveTitle?: typeof resolveOriginalTitle;
 }
 
 const appConfig: SearchConfig = {
@@ -76,6 +78,63 @@ function exactResultsSufficient(
   return false;
 }
 
+// The album query missed and the unrestricted search found just one
+// recording. Its title can identify a different edition of the same song.
+async function findRequestedEdition(
+  candidate: MusicBrainzRecording,
+  { track, artist, release }: Required<SearchParams>,
+  lookup: typeof searchStage,
+  resolveTitle: typeof resolveOriginalTitle,
+  signal?: AbortSignal,
+): Promise<MusicBrainzRecording[]> {
+  const artistName = normalizeForComparison(artist);
+  const album = normalizeForComparison(release);
+
+  const matchesArtist = (recording: MusicBrainzRecording) =>
+    recording["artist-credit"]?.some((credit) => normalizeForComparison(credit.name) === artistName);
+
+  const matchesAlbum = (recording: MusicBrainzRecording) =>
+    recording.releases?.some((item) => normalizeForComparison(item.title) === album);
+
+  if (!artistName || !album || !matchesArtist(candidate) || (candidate.score ?? 0) < 70) return [];
+
+  // A translated title can find a live recording whose original-script
+  // title is also used on the requested studio release.
+  if (hasCJK(candidate.title) && !hasCJK(track)) {
+    if (matchesAlbum(candidate)) return [];
+    const title = normalizeForComparison(candidate.title);
+    const results = await lookup(candidate.title, artist, release, "exact");
+
+    return results.filter((result) =>
+      matchesArtist(result) && matchesAlbum(result) && normalizeForComparison(result.title) === title,
+    );
+  }
+
+  const version = /(?: - |\()([^()]+? ver(?:sion)?\.?)\)?$/i;
+  const requested = track.match(version)?.[1];
+  const found = candidate.title.match(version)?.[1];
+
+  if (!requested || !found || normalizeForComparison(requested) === normalizeForComparison(found)) return [];
+
+  const baseTitle = normalizeForComparison(track.replace(version, ""));
+
+  if (!baseTitle || baseTitle !== normalizeForComparison(candidate.title.replace(version, ""))) return [];
+  const original = await resolveTitle(candidate.id, { signal });
+
+  if (!original) return [];
+  const title = `${original} (${requested})`;
+  const results = await lookup(title, artist, undefined, "exact");
+
+  // Album subtitles can differ across languages. A shared release ID
+  // independently confirms that both versions appear on the same album.
+  const releaseIds = new Set(candidate.releases?.map((item) => item.id));
+
+  return results.filter((result) =>
+    matchesArtist(result) && normalizeForComparison(result.title) === normalizeForComparison(title) &&
+    (matchesAlbum(result) || result.releases?.some((item) => releaseIds.has(item.id))),
+  );
+}
+
 /**
  * Multi-stage MusicBrainz search with improved matching.
  *
@@ -84,7 +143,8 @@ function exactResultsSufficient(
  *
  * Stage 1a: Exact match with release (narrows to specific recording on album)
  * Stage 1b: Exact match without release (catches album-name mismatches)
- * Stage 1c: Retry with originals if cleaning changed names and stages got 0
+ * Stage 1c: Check a lone translated hit or retry the original input after a miss
+ * Stage 1d: Retry using an artist alias for weak CJK results
  * Stage 2: Fuzzy match (typos, Unicode, word reordering) -- only if exact insufficient
  * Stage 3: Track-only fallback (drops artist) -- only if still sparse
  */
@@ -92,7 +152,7 @@ export async function searchRecordings(
   searchParams: SearchParams,
   config: SearchConfig,
   request: typeof searchStage = searchStage,
-  { signal, resolveAlias = resolveArtistAlias }: SearchProgress = {},
+  { signal, resolveAlias = resolveArtistAlias, resolveTitle = resolveOriginalTitle }: SearchProgress = {},
 ): Promise<MusicBrainzRecording[]> {
   const assertActive = () => {
     if (signal?.aborted) throw new Error("Search cancelled");
@@ -156,6 +216,22 @@ export async function searchRecordings(
       undefined,
       "exact",
     );
+  }
+
+  if (config.enableMultiStage && track && cleanedArtist && cleanedRelease &&
+      !exactWithRelease.length && exactWithoutRelease.length === 1) {
+    const editions = await findRequestedEdition(
+      exactWithoutRelease[0], { track, artist: cleanedArtist, release: cleanedRelease }, lookup, resolveTitle, signal,
+    );
+
+    assertActive();
+
+    if (editions.length) {
+      return rankMultiStageResults(
+        [{ results: [...editions, ...exactWithoutRelease], strategy: "exact" }],
+        { ...rankingQuery, cleanedTrack: editions[0].title },
+      ).slice(0, 25);
+    }
   }
 
   // Stage 1c: If cleaning changed names and both stages got 0, retry with originals.
@@ -280,6 +356,10 @@ export async function searchMusicbrainz(
         signal,
         resolveAlias: (name) => recover(
           () => resolveArtistAlias(name, { signal, failOnError: true }),
+          null,
+        ),
+        resolveTitle: (id) => recover(
+          () => resolveOriginalTitle(id, { signal, failOnError: true }),
           null,
         ),
       },

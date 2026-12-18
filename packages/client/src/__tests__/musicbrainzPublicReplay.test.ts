@@ -8,12 +8,12 @@ interface Fixture {
     name: string;
     input: SearchParams;
     label: number;
-    knownMiss?: boolean;
     maxRank?: number;
     requests?: number;
   }>;
   labels: Array<{ recordingId: string }>;
   responses: Array<{ query: string; recordings: MusicBrainzRecording[] }>;
+  recordingLookup: { url: string; response: object };
 }
 
 // SAFETY: The checked-in fixture uses the versioned case, label and response format above.
@@ -45,13 +45,16 @@ afterEach(() => jest.restoreAllMocks());
 
 describe("MusicBrainz public recording search replay", () => {
   // The expected recording IDs come from independent MusicBrainz album tracklists.
-  it.each(fixture.cases.filter((example) => !example.knownMiss))(
+  it.each(fixture.cases)(
     "$name finds the recording within the expected rank and request count",
     async ({ input, label, maxRank = 1, requests = 1 }) => {
       const missing: string[] = [];
 
       const fetch = jest.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const url = new URL(String(input));
+
+        if (url.href === fixture.recordingLookup.url) return Response.json(fixture.recordingLookup.response);
+
         const query = url.searchParams.get("query");
         const recordings = query === null ? undefined : responses.get(query);
 
@@ -75,10 +78,76 @@ describe("MusicBrainz public recording search replay", () => {
       expect(fetch).toHaveBeenCalledTimes(requests);
     },
   );
+});
 
-  for (const example of fixture.cases.filter((item) => item.knownMiss)) {
-    it.todo(`${example.name} finds the recording on the requested album`);
-  }
+it("keeps the original result when the translated title finds only a different album or song", async () => {
+  const original = { id: "live", title: "花火", score: 100, "artist-credit": [{ name: "Ado" }] };
+
+  const fetch = jest.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ recordings: [] }))
+    .mockResolvedValueOnce(Response.json({ recordings: [original] }))
+    .mockResolvedValueOnce(Response.json({ recordings: [
+      { ...original, id: "other-album", releases: [{ title: "Other" }] },
+      { ...original, id: "other-song", title: "花火 remix", releases: [{ title: "狂言" }] },
+    ] }));
+
+  const results = await searchMusicbrainz({ track: "Fireworks", artist: "Ado", release: "狂言" });
+  expect(results.map(({ id }) => id)).toEqual(["live"]);
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+it("retries a busy work lookup and caches the recovered title", async () => {
+  const input = { track: "Zenzenzense - movie ver.", artist: "RADWIMPS", release: "Your Name" };
+  let lookups = 0;
+
+  const fetch = jest.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = new URL(String(input));
+
+    if (url.href === fixture.recordingLookup.url) {
+      lookups++;
+
+      return lookups === 1 ? new Response(null, { status: 503 }) : Response.json(fixture.recordingLookup.response);
+    }
+
+    return Response.json({ recordings: responses.get(url.searchParams.get("query") ?? "") ?? [] });
+  });
+
+  const results = await searchMusicbrainz(input);
+  expect(results[0]?.title).toBe("前前前世 (movie ver.)");
+  expect(await searchMusicbrainz(input)).toEqual(results);
+  expect(fetch).toHaveBeenCalledTimes(5);
+});
+
+it("does not guess an original title when more than one work was performed", async () => {
+  const performance = { type: "performance", work: { relations: [{
+    type: "other version", direction: "backward", attributes: ["translated"], work: { title: "Original" },
+  }] } };
+
+  const fetch = jest.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ recordings: [] }))
+    .mockResolvedValueOnce(Response.json({ recordings: [{
+      id: "medley", title: "Track (English ver.)", score: 100, "artist-credit": [{ name: "Artist" }],
+    }] }))
+    .mockResolvedValueOnce(Response.json({ relations: [performance, performance] }));
+
+  const results = await searchMusicbrainz({ track: "Track - movie ver.", artist: "Artist", release: "Album" });
+  expect(results.map(({ id }) => id)).toEqual(["medley"]);
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+it("counts all seven cold requests on a miss with cleaning and a CJK artist alias", async () => {
+  const fetch = jest.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+    new URL(String(input)).pathname === "/ws/2/artist"
+      ? Response.json({ artists: [{ name: "Example Artist" }] })
+      : Response.json({ recordings: [] }),
+  );
+
+  const input = { track: "No Such Song (Remastered)", artist: "架空楽団", release: "Example Release" };
+
+  expect(await searchMusicbrainz(input)).toEqual([]);
+  expect(fetch).toHaveBeenCalledTimes(7);
+  expect(await searchMusicbrainz(input)).toEqual([]);
+  expect(fetch).toHaveBeenCalledTimes(7);
 });
 
 it("tries a CJK artist alias when three exact hits are weak", async () => {
