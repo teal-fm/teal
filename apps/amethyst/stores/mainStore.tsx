@@ -6,6 +6,7 @@ import { mergeAuthentication, persistAuthentication } from "@teal/client/authPer
 import {
   AuthenticationSlice,
   createAuthenticationSlice,
+  useAuthHydration,
 } from "./authenticationSlice";
 import { createPreferenceSlice, PreferenceSlice } from "./preferenceSlice";
 
@@ -19,6 +20,8 @@ export type PlusSharedSlices = Slices;
 /// Type parameter T is the type of the state object.
 export type StateCreator<T> = ZustandStateCreator<Slices, [], [], T>;
 
+export { useAuthHydration };
+
 export const useStore = create<PlusSharedSlices>()(
   persist(
     (...a) => ({
@@ -29,8 +32,13 @@ export const useStore = create<PlusSharedSlices>()(
       partialize: persistAuthentication,
       merge: mergeAuthentication,
 
-      onRehydrateStorage: () => (state) => {
-        state?.restorePdsAgent();
+      onRehydrateStorage: () => {
+        useAuthHydration.setState({ status: "loading" });
+
+        return (state) => {
+          useAuthHydration.setState({ status: state ? "ready" : "failed" });
+          state?.restorePdsAgent();
+        };
       },
       name: "mainStore",
       storage: createJSONStorage(() => AsyncStorage),

@@ -7,7 +7,7 @@ import { resolveFromIdentity } from "@teal/client/atp/pid";
 import { normalizeAuthHandle } from "@teal/client/authHandle";
 import { Button, Dialog, Field, goBack, Icon, PageTitle, Text } from "@/components/ds";
 import { APP_BASE_URL, oauthRedirectUri } from "@/lib/atp/oauth";
-import { useStore } from "@/stores/mainStore";
+import { useAuthHydration, useStore } from "@/stores/mainStore";
 
 const RESOLVE_DELAY = 500;
 
@@ -27,6 +27,7 @@ type Lookup =
 
 /** Sign in with an Atmosphere handle: find the account's provider, then hand off to OAuth. */
 export default function Login() {
+  const loadingSavedLogin = useAuthHydration((state) => state.status === "loading");
   const getLoginUrl = useStore((state) => state.getLoginUrl);
   const oauthCallback = useStore((state) => state.oauthCallback);
   const [handle, setHandle] = useState("");
@@ -73,7 +74,7 @@ export default function Login() {
   const signIn = async () => {
     const value = normalizeAuthHandle(handle);
 
-    if (busy || lookup.state !== "found" || !value) return;
+    if (busy || loadingSavedLogin || lookup.state !== "found" || !value) return;
     setBusy("signing-in");
     setError(null);
 
@@ -86,8 +87,14 @@ export default function Login() {
       const result = await openAuthSessionAsync(url.toString(), oauthRedirectUri(APP_BASE_URL));
 
       if (result.type === "success") {
-        await oauthCallback(new URLSearchParams(result.url.split("?")[1]));
-        router.replace("/");
+        await oauthCallback(new URL(result.url).searchParams);
+
+        if (useStore.getState().status === "loggedIn") {
+          router.replace("/");
+        } else {
+          setError("Sign-in didn't finish. Try again.");
+          setBusy(null);
+        }
       } else {
         setError(result.type === "cancel" || result.type === "dismiss" ? "Sign-in was cancelled." : "Sign-in didn't finish. Try again.");
         setBusy(null);
@@ -156,7 +163,7 @@ export default function Login() {
             label={busy === "redirecting" ? "Redirecting" : busy ? "Signing in" : "Sign in"}
             icon={busy ? undefined : ChevronRight}
             loading={!!busy}
-            disabled={lookup.state !== "found"}
+            disabled={loadingSavedLogin || lookup.state !== "found"}
             onPress={signIn}
           />
         </View>
