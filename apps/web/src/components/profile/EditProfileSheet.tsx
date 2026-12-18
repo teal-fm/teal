@@ -174,7 +174,7 @@ export function EditProfileSheet({
         </ImagePick>
         <ImagePick label="Change profile picture" onPick={setAvatarUri} className="-mt-14 ml-4 self-start rounded-full">
           <span className="flex size-24 items-center justify-center overflow-hidden rounded-full border-4 border-ground bg-tint">
-            {avatarUri ? <img src={avatarPreview} alt="" className="size-full object-cover" /> : <Icon icon={UserRoundPen} size={28} className="text-on-tint" />}
+            {avatarPreview ? <img src={avatarPreview} alt="" className="size-full object-cover" /> : <Icon icon={UserRoundPen} size={28} className="text-on-tint" />}
           </span>
         </ImagePick>
         <Field label="Display name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={64} />
