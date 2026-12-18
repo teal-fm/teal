@@ -1,6 +1,7 @@
 import { resolveFromIdentity } from "@teal/client/atp/pid";
 import { Agent, type AppBskyActorDefs } from "@atproto/api";
 import { OAuthSession } from "@atproto/oauth-client";
+import { create } from "zustand";
 
 import * as Lexicons from "@teal/lexicons/src/documents";
 import type { ProfileView } from "@teal/lexicons/src/fm/teal/actor/defs";
@@ -9,7 +10,25 @@ import createOAuthClient, { APP_BASE_URL, AquareumOAuthClient } from "../lib/atp
 import { pdsHostFromOAuthIssuer } from "@teal/client/atp/oauthIssuer";
 import { latestOAuthCallback } from "@teal/client/atp/latestOAuthCallback";
 import { getProfile, XrpcError } from "@teal/client/teal/api";
-import { StateCreator } from "./mainStore";
+import type { StateCreator } from "./mainStore";
+
+type AuthHydrationStatus = "loading" | "ready" | "failed";
+
+export const useAuthHydration = create<{ status: AuthHydrationStatus }>(() => ({ status: "loading" }));
+
+// A late storage read would replace the attempt number sent to the provider.
+// A failed read still allows a fresh sign-in.
+function waitForAuthHydration() {
+  if (useAuthHydration.getState().status !== "loading") return;
+
+  return new Promise<void>((resolve) => {
+    const unsubscribe = useAuthHydration.subscribe(({ status }) => {
+      if (status === "loading") return;
+      unsubscribe();
+      resolve();
+    });
+  });
+}
 
 export interface AllProfileViews {
   bsky: null | AppBskyActorDefs.ProfileViewDetailed;
@@ -110,6 +129,7 @@ export const createAuthenticationSlice: StateCreator<AuthenticationSlice> = (
     pds: null,
 
     getLoginUrl: async (handle: string) => {
+      await waitForAuthHydration();
       const attempt = get().loginAttempt + 1;
       set({ loginAttempt: attempt, login: { loading: false, error: null } });
 

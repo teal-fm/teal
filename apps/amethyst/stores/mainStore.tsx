@@ -6,6 +6,7 @@ import { mergeAuthentication, persistAuthentication } from "@teal/client/authPer
 import {
   AuthenticationSlice,
   createAuthenticationSlice,
+  useAuthHydration,
 } from "./authenticationSlice";
 import { createPreferenceSlice, PreferenceSlice } from "./preferenceSlice";
 
@@ -19,9 +20,7 @@ export type PlusSharedSlices = Slices;
 /// Type parameter T is the type of the state object.
 export type StateCreator<T> = ZustandStateCreator<Slices, [], [], T>;
 
-type AuthHydrationStatus = "loading" | "ready" | "failed";
-
-export const useAuthHydration = create<{ status: AuthHydrationStatus }>(() => ({ status: "loading" }));
+export { useAuthHydration };
 
 export const useStore = create<PlusSharedSlices>()(
   persist(
