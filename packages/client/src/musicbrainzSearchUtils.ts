@@ -3,7 +3,43 @@
  * Used by both frontend (oldStamp.tsx) and evaluation scripts
  */
 
+import { z } from "zod";
 import type { MusicBrainzRecording } from "./oldStamp";
+
+const recordingResponse = z.object({
+  recordings: z.array(z.object({ id: z.string().min(1), title: z.string() }).loose()),
+});
+
+const artistResponse = z.object({
+  artists: z.array(z.object({ name: z.string().min(1) })),
+}).transform(({ artists }) => artists[0]?.name ?? null);
+
+const workRelation = z.object({
+  type: z.string(),
+  direction: z.string(),
+  attributes: z.array(z.string()),
+  work: z.object({ title: z.string().min(1) }).optional(),
+});
+
+// A performance can be a medley. Only follow an unambiguous translation
+// back to the original work, never a cover or a related composition.
+const originalTitleResponse = z.object({
+  relations: z.array(z.object({
+    type: z.string(),
+    work: z.object({ relations: z.array(workRelation) }).optional(),
+  })),
+}).transform(({ relations }) => {
+  const performances = relations.filter((relation) => relation.type === "performance");
+
+  if (performances.length !== 1) return null;
+
+  const originals = performances[0].work?.relations.filter((relation) =>
+    relation.type === "other version" && relation.direction === "backward" &&
+    relation.attributes.includes("translated"),
+  );
+
+  return originals?.length === 1 ? originals[0].work?.title ?? null : null;
+});
 
 export type SearchStrategy = "exact" | "fuzzy" | "partial";
 
@@ -145,7 +181,7 @@ interface CacheEntry {
 }
 
 const searchCache = new Map<string, CacheEntry>();
-const aliasCache = new Map<string, { value: string | null; timestamp: number }>();
+const nameCache = new Map<string, { value: string | null; timestamp: number }>();
 
 function getCached(key: string): MusicBrainzRecording[] | undefined {
   const entry = searchCache.get(key);
@@ -172,8 +208,48 @@ function setCache(key: string, results: MusicBrainzRecording[]): void {
   searchCache.set(key, { results, timestamp: Date.now() });
 }
 
-/** MusicBrainz didn't answer (rate limited, an error status, or no connection) after retries. */
-export class MusicBrainzUnavailableError extends Error {}
+type MusicBrainzRequestOptions = {
+  baseUrl?: string;
+  userAgent?: string;
+  signal?: AbortSignal;
+  fetcher?: typeof fetch;
+  failOnError?: boolean;
+};
+
+export class MusicBrainzUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MusicBrainzUnavailableError";
+  }
+}
+
+function unavailable(error: Error | undefined): MusicBrainzUnavailableError {
+  return error instanceof MusicBrainzUnavailableError
+    ? error
+    : new MusicBrainzUnavailableError(error instanceof Error ? error.message : "MusicBrainz request failed");
+}
+
+async function waitForRequestSlot(signal?: AbortSignal) {
+  // Recheck after waking so parallel searches cannot take the same slot.
+  while (!signal?.aborted) {
+    const wait = MB_RATE_LIMIT_MS - (Date.now() - lastAPICallTime);
+
+    if (wait <= 0) {
+      lastAPICallTime = Date.now();
+
+      return true;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+
+  return false;
+}
+
+const DEFAULT_BASE_URL = "https://musicbrainz.org/ws/2";
+const DEFAULT_USER_AGENT = "tealtracker/0.0.1 (https://github.com/teal-fm/teal)";
+
+type RecordingRequestOptions = MusicBrainzRequestOptions & { limit?: number };
 
 /**
  * Single search stage with specified matching strategy.
@@ -184,15 +260,9 @@ export async function searchStage(
   artist: string | undefined,
   release: string | undefined,
   strategy: SearchStrategy,
-  options?: {
-    limit?: number;
-    userAgent?: string;
-    baseUrl?: string;
-  },
+  options?: RecordingRequestOptions,
 ): Promise<MusicBrainzRecording[]> {
-  const limit = options?.limit ?? 25;
-  const userAgent = options?.userAgent ?? "tealtracker/0.0.1 (https://github.com/teal-fm/teal)";
-  const baseUrl = options?.baseUrl ?? "https://musicbrainz.org/ws/2";
+  if (options?.signal?.aborted) return [];
 
   const queryParts: string[] = [];
 
@@ -215,80 +285,71 @@ export async function searchStage(
   const query = queryParts.join(" AND ");
 
   // Check cache first
-  const cacheKey = `${query}|${limit}`;
+  const cacheKey = JSON.stringify([options?.baseUrl ?? DEFAULT_BASE_URL, query, options?.limit ?? 25]);
   const cached = getCached(cacheKey);
 
   if (cached) return cached;
 
-  // Enforce MusicBrainz rate limit (1 request/second) between API calls.
-  // Placed after cache check so cache hits are instant.
-  const now = Date.now();
-  const elapsed = now - lastAPICallTime;
+  const results = await fetchMusicBrainzRecordings(query, options);
 
-  if (elapsed < MB_RATE_LIMIT_MS && lastAPICallTime > 0) {
-    await new Promise((resolve) => setTimeout(resolve, MB_RATE_LIMIT_MS - elapsed));
-  }
+  if (results === null) return [];
+  setCache(cacheKey, results);
 
-  lastAPICallTime = Date.now();
+  return results;
+}
 
-  // Retry with exponential backoff for rate limiting
-  let retries = MAX_RETRIES;
+export async function fetchMusicBrainzRecordings(
+  query: string,
+  { limit = 25, baseUrl = DEFAULT_BASE_URL, ...options }: RecordingRequestOptions = {},
+): Promise<MusicBrainzRecording[] | null> {
+  const url = `${baseUrl}/recording?query=${encodeURIComponent(query)}&fmt=json&limit=${limit}`;
+  const response = await requestMusicBrainz(url, recordingResponse, options);
+
+  return response?.recordings ?? null;
+}
+
+// A successful lookup can return null (no matching name). Reserve undefined
+// for a cancelled or unavailable request so it never enters the cache.
+async function requestMusicBrainz<T>(
+  url: string,
+  schema: z.ZodType<T>,
+  { userAgent = DEFAULT_USER_AGENT, signal, fetcher = fetch, failOnError = false }: MusicBrainzRequestOptions,
+): Promise<T | undefined> {
   let delay = INITIAL_RETRY_DELAY;
 
-  while (retries > 0) {
+  for (let attempt = 1; ; attempt++) {
+    if (!(await waitForRequestSlot(signal)) || signal?.aborted) return;
+
     try {
-      const res = await fetch(
-        `${baseUrl}/recording?query=${encodeURIComponent(query)}&fmt=json&limit=${limit}`,
-        {
-          headers: {
-            "User-Agent": userAgent,
-          },
-        },
-      );
+      const res = await fetcher(url, { signal, headers: { "User-Agent": userAgent } });
 
-      // Handle rate limiting (503)
-      if (res.status === 503) {
-        retries--;
+      if (signal?.aborted) return;
 
-        if (retries > 0) {
-          await new Promise((resolve) => setTimeout(resolve, delay));
-          delay *= 2; // Exponential backoff
-          continue;
-        }
+      if (res.ok) {
+        const parsed = schema.safeParse(await res.json());
 
-        throw new MusicBrainzUnavailableError(`MusicBrainz is rate limiting (${strategy})`);
+        if (signal?.aborted) return;
+
+        if (parsed.success) return parsed.data;
+        throw new MusicBrainzUnavailableError("Invalid MusicBrainz response");
       }
 
-      if (!res.ok) {
-        throw new MusicBrainzUnavailableError(`MusicBrainz returned ${res.status} (${strategy})`);
+      if ((res.status !== 429 && res.status !== 503) || attempt === MAX_RETRIES) {
+        throw new MusicBrainzUnavailableError(`MusicBrainz returned HTTP ${res.status}`);
       }
-
-      // SAFETY: MusicBrainz's ws/2 recording search (fmt=json) returns recordings
-      // with string ids and titles; every other field is read as optional.
-      const data = (await res.json()) as {
-        recordings?: MusicBrainzRecording[];
-      };
-
-      const results: MusicBrainzRecording[] = data.recordings || [];
-      setCache(cacheKey, results);
-
-      return results;
     } catch (error) {
-      if (error instanceof MusicBrainzUnavailableError) throw error;
-      retries--;
+      if (signal?.aborted) return;
 
-      if (retries > 0) {
-        await new Promise((resolve) => setTimeout(resolve, delay));
-        delay *= 2;
-      } else {
-        throw new MusicBrainzUnavailableError(
-          `Search stage ${strategy} failed: ${error instanceof Error ? error.message : String(error)}`,
-        );
+      if (error instanceof MusicBrainzUnavailableError || attempt === MAX_RETRIES) {
+        if (failOnError) throw unavailable(error instanceof Error ? error : undefined);
+
+        return;
       }
     }
-  }
 
-  return [];
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    delay *= 2;
+  }
 }
 
 /**
@@ -304,62 +365,44 @@ export async function searchStage(
  */
 export async function resolveArtistAlias(
   artistName: string,
-  options?: {
-    userAgent?: string;
-    baseUrl?: string;
-  },
+  options: MusicBrainzRequestOptions = {},
 ): Promise<string | null> {
-  const userAgent = options?.userAgent ?? "tealtracker/0.0.1 (https://github.com/teal-fm/teal)";
-  const baseUrl = options?.baseUrl ?? "https://musicbrainz.org/ws/2";
-
-  // Search artist by alias
   const escaped = artistName.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   const query = `alias:"${escaped}"`;
 
-  const cacheKey = `artist-alias|${query}`;
-  const cachedAlias = aliasCache.get(cacheKey);
+  return lookupName(`artist?query=${encodeURIComponent(query)}&fmt=json&limit=3`, artistResponse, options);
+}
 
-  if (cachedAlias && Date.now() - cachedAlias.timestamp <= CACHE_TTL_MS) {
-    return cachedAlias.value;
+export function resolveOriginalTitle(recordingId: string, options: MusicBrainzRequestOptions = {}) {
+  return lookupName(
+    `recording/${encodeURIComponent(recordingId)}?inc=work-rels+work-level-rels&fmt=json`,
+    originalTitleResponse,
+    options,
+  );
+}
+
+async function lookupName(
+  path: string,
+  schema: z.ZodType<string | null>,
+  { baseUrl = DEFAULT_BASE_URL, ...options }: MusicBrainzRequestOptions,
+): Promise<string | null> {
+  if (options.signal?.aborted) return null;
+  const url = `${baseUrl}/${path}`;
+  const cached = nameCache.get(url);
+
+  if (cached && Date.now() - cached.timestamp <= CACHE_TTL_MS) return cached.value;
+
+  const value = await requestMusicBrainz(url, schema, options);
+
+  if (value === undefined) return null;
+
+  if (nameCache.size >= CACHE_MAX_ENTRIES) {
+    const oldest = nameCache.keys().next().value;
+
+    if (oldest !== undefined) nameCache.delete(oldest);
   }
 
-  // Rate limit
-  const now = Date.now();
-  const elapsed = now - lastAPICallTime;
+  nameCache.set(url, { value, timestamp: Date.now() });
 
-  if (elapsed < MB_RATE_LIMIT_MS && lastAPICallTime > 0) {
-    await new Promise((resolve) => setTimeout(resolve, MB_RATE_LIMIT_MS - elapsed));
-  }
-
-  lastAPICallTime = Date.now();
-
-  try {
-    const res = await fetch(
-      `${baseUrl}/artist?query=${encodeURIComponent(query)}&fmt=json&limit=3`,
-      { headers: { "User-Agent": userAgent } },
-    );
-
-    if (!res.ok) return null;
-
-    // SAFETY: MusicBrainz's ws/2 artist search (fmt=json); only optional names are read.
-    const data = (await res.json()) as {
-      artists?: Array<{ name?: string }>;
-    };
-
-    const artists = data.artists || [];
-
-    if (artists.length === 0) {
-      aliasCache.set(cacheKey, { value: null, timestamp: Date.now() });
-
-      return null;
-    }
-
-    // Return the canonical name of the highest-scoring artist
-    const name: string | null = artists[0].name || null;
-    aliasCache.set(cacheKey, { value: name, timestamp: Date.now() });
-
-    return name;
-  } catch {
-    return null;
-  }
+  return value;
 }
