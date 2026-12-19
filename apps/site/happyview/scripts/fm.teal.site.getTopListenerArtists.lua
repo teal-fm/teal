@@ -14,6 +14,11 @@ local KEY = "top-listeners"
 -- distinction, so smaller audiences don't count.
 local MIN_LISTENERS = 3
 
+-- A song or two from a radio station or a playlist running in the background
+-- isn't much of a claim on an artist, so the #1 listener needs at least this
+-- many plays. Half an album still counts.
+local MIN_PLAYS = 5
+
 -- One statement, so readers never see the table half rebuilt. Names group in
 -- any case, as on artist pages, and show as most plays write them. Ties go to
 -- whoever listened first.
@@ -51,7 +56,7 @@ local function try_rebuild()
       SELECT r.key, n.artist, r.did, r.plays::integer AS plays,
         r.listeners::integer AS listeners, r.total::integer AS total
       FROM ranked r JOIN names n USING (key)
-      WHERE r.rank = 1 AND r.listeners >= $2
+      WHERE r.rank = 1 AND r.listeners >= $2 AND r.plays >= $7
     ), gone AS (
       DELETE FROM teal_top_listeners t
       WHERE EXISTS (SELECT FROM claimed)
@@ -68,7 +73,7 @@ local function try_rebuild()
           EXCLUDED.listeners, EXCLUDED.total_plays)
     )
     SELECT value FROM claimed
-  ]], { started + 600, MIN_LISTENERS, KEY, now(), started, started - MAX_AGE })[1]
+  ]], { started + 600, MIN_LISTENERS, KEY, now(), started, started - MAX_AGE, MIN_PLAYS })[1]
 end
 
 function handle()
