@@ -13,6 +13,7 @@ import type {
 } from "@happyview/oauth-client-browser";
 
 import { getAuthConfig, getProfilesFor } from "./api";
+import { downloadPlays, exportPlays, type ExportPage } from "./exportPlays";
 import { isLoopback, oauthClient, SCOPES } from "./oauth";
 import type { Profile } from "./types";
 
@@ -33,6 +34,8 @@ interface AuthContext {
   error?: string;
   signIn: (handle: string) => Promise<void>;
   signOut: () => Promise<void>;
+  exportProgress: number | "failed" | undefined;
+  startExport: () => Promise<void>;
   /** Calls one of the site's HappyView procedures as the signed-in person. */
   call: <T>(nsid: string, input: unknown) => Promise<T>;
 }
@@ -61,6 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [auth, setAuth] = useState<Auth>({ status: "loading" });
   const [error, setError] = useState<string>();
+  const [exportProgress, setExportProgress] = useState<number | "failed">();
   const client = useRef<HappyViewBrowserClient | undefined>(undefined);
   const session = useRef<HappyViewSession | undefined>(undefined);
 
@@ -106,6 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const current = session.current;
     session.current = undefined;
     setAuth({ status: "signed-out" });
+    setExportProgress(undefined);
     await current?.signOut().catch(() => undefined);
   };
 
@@ -127,6 +132,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     return body;
+  };
+
+  // Keep the download going across page changes, but stop on sign-out.
+  const startExport = async () => {
+    const current = session.current;
+    if (!current || typeof exportProgress === "number") return;
+    setExportProgress(0);
+    try {
+      const file = await exportPlays(
+        current.did,
+        async (cursor) => {
+          const page = await call<ExportPage>("fm.teal.site.exportPlays", {
+            cursor,
+          });
+          if (session.current !== current) throw new Error("Signed out");
+          return page;
+        },
+        setExportProgress,
+      );
+      downloadPlays(file);
+      setExportProgress(undefined);
+    } catch {
+      if (session.current === current) setExportProgress("failed");
+    }
   };
 
   useEffect(() => {
@@ -184,7 +213,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <Context.Provider value={{ auth, error, signIn, signOut, call }}>
+    <Context.Provider
+      value={{ auth, error, signIn, signOut, call, exportProgress, startExport }}
+    >
       {children}
     </Context.Provider>
   );

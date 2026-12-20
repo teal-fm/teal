@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { LogIn, LogOut, UserRound } from "lucide-react";
+import { Download, LoaderCircle, LogIn, LogOut, UserRound } from "lucide-react";
 
 import { useAuth } from "~/lib/auth";
-import { displayName, profilePath } from "~/lib/format";
+import { displayName, plural, profilePath } from "~/lib/format";
 import { Avatar } from "./Avatar";
 
 const menu =
@@ -13,7 +13,7 @@ const item =
 
 /** Sign in, or the signed-in person's menu. Hidden when sign-in isn't set up. */
 export function Account() {
-  const { auth, error, signIn, signOut } = useAuth();
+  const { auth, error, signIn, signOut, exportProgress, startExport } = useAuth();
   const [open, setOpen] = useState(false);
   const [handle, setHandle] = useState("");
   const [busy, setBusy] = useState(false);
@@ -78,7 +78,7 @@ export function Account() {
               Your handle
             </label>
             <p className="mb-3 text-xs text-neutral-600 dark:text-teal-100/60">
-              Sign in to edit or delete your own listens.
+              Sign in to edit, delete, or download your listens.
             </p>
             <input
               id="sign-in-handle"
@@ -140,6 +140,38 @@ export function Account() {
             <UserRound aria-hidden className="size-4" />
             Your listens
           </Link>
+          <button
+            type="button"
+            aria-live="polite"
+            disabled={typeof exportProgress === "number"}
+            onClick={() => void startExport()}
+            className={`${item} disabled:cursor-wait`}
+          >
+            {typeof exportProgress === "number" ? (
+              <>
+                <LoaderCircle
+                  aria-hidden
+                  className="size-4 motion-safe:animate-spin"
+                />
+                {exportProgress
+                  ? `Preparing ${plural(exportProgress, "listen")}…`
+                  : "Preparing download…"}
+              </>
+            ) : (
+              <>
+                <Download aria-hidden className="size-4" />
+                Download listens (JSON)
+              </>
+            )}
+          </button>
+          {exportProgress === "failed" && (
+            <p
+              role="alert"
+              className="px-3 pb-2 text-xs text-red-700 dark:text-red-300"
+            >
+              Couldn’t download all your listens. Please try again.
+            </p>
+          )}
           <button
             type="button"
             onClick={() => {
