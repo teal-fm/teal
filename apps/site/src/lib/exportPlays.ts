@@ -47,8 +47,46 @@ export async function exportPlays(
 export function downloadPlays(file: Blob) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(file);
-  link.download = `teal-plays-${new Date().toISOString().slice(0, 10)}.json`;
+  const extension = file.type === "application/zip" ? "zip" : "json";
+  link.download = `teal-plays-${new Date().toISOString().slice(0, 10)}.${extension}`;
   link.click();
   // Give the browser time to start reading the file before releasing it.
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
+export type ArchiveProgress = { bytes: number } | { count: number };
+
+/** Keep repository parsing and compression off the UI thread. Terminating
+ * the worker also cancels an in-flight download and releases the CAR. */
+export async function downloadArchive(
+  did: string,
+  pds: string,
+  signal: AbortSignal,
+  onProgress: (progress: ArchiveProgress) => void,
+): Promise<Blob> {
+  signal.throwIfAborted();
+  const worker = new Worker(
+    new URL("./playArchive.worker.ts", import.meta.url),
+    {
+      type: "module",
+    },
+  );
+  try {
+    return await new Promise<Blob>((resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), {
+        once: true,
+      });
+      worker.onerror = reject;
+      worker.onmessage = ({
+        data,
+      }: MessageEvent<ArchiveProgress | Blob | "failed">) => {
+        if (data === "failed") reject(new Error("Could not export repository"));
+        else if (data instanceof Blob) resolve(data);
+        else onProgress(data);
+      };
+      worker.postMessage({ did, pds });
+    });
+  } finally {
+    worker.terminate();
+  }
 }

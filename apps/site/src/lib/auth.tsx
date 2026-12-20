@@ -6,14 +6,20 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useRouter } from "@tanstack/react-router";
 import type {
   HappyViewBrowserClient,
   HappyViewSession,
 } from "@happyview/oauth-client-browser";
+import { useRouter } from "@tanstack/react-router";
 
-import { getAuthConfig, getProfilesFor } from "./api";
-import { downloadPlays, exportPlays, type ExportPage } from "./exportPlays";
+import { getAuthConfig, getExportPds, getProfilesFor } from "./api";
+import {
+  downloadArchive,
+  downloadPlays,
+  exportPlays,
+  type ArchiveProgress,
+  type ExportPage,
+} from "./exportPlays";
 import { isLoopback, oauthClient, SCOPES } from "./oauth";
 import type { Profile } from "./types";
 
@@ -28,14 +34,17 @@ type Auth =
   | { status: "signed-out" }
   | { status: "signed-in"; did: string; profile?: Profile };
 
+type ExportProgress = ArchiveProgress | "failed" | "index-failed";
+
 interface AuthContext {
   auth: Auth;
   /** Why the last sign-in failed, if it did. */
   error?: string;
   signIn: (handle: string) => Promise<void>;
   signOut: () => Promise<void>;
-  exportProgress: number | "failed" | undefined;
-  startExport: () => Promise<void>;
+  exportProgress: ExportProgress | undefined;
+  cancelExport: () => void;
+  startExport: (source?: "repo" | "index") => Promise<void>;
   /** Calls one of the site's HappyView procedures as the signed-in person. */
   call: <T>(nsid: string, input: unknown) => Promise<T>;
 }
@@ -64,7 +73,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [auth, setAuth] = useState<Auth>({ status: "loading" });
   const [error, setError] = useState<string>();
-  const [exportProgress, setExportProgress] = useState<number | "failed">();
+  const [exportProgress, setExportProgress] = useState<ExportProgress>();
+  const exporting = useRef<AbortController | undefined>(undefined);
   const client = useRef<HappyViewBrowserClient | undefined>(undefined);
   const session = useRef<HappyViewSession | undefined>(undefined);
 
@@ -106,11 +116,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const cancelExport = () => {
+    exporting.current?.abort();
+    exporting.current = undefined;
+    setExportProgress(undefined);
+  };
+
   const signOut = async () => {
     const current = session.current;
     session.current = undefined;
+    cancelExport();
     setAuth({ status: "signed-out" });
-    setExportProgress(undefined);
     await current?.signOut().catch(() => undefined);
   };
 
@@ -135,26 +151,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   // Keep the download going across page changes, but stop on sign-out.
-  const startExport = async () => {
+  const startExport = async (source: "repo" | "index" = "repo") => {
     const current = session.current;
-    if (!current || typeof exportProgress === "number") return;
-    setExportProgress(0);
+    if (!current || exporting.current) return;
+    const controller = new AbortController();
+    exporting.current = controller;
+    const { signal } = controller;
+    setExportProgress(source === "repo" ? { bytes: 0 } : { count: 0 });
     try {
-      const file = await exportPlays(
-        current.did,
-        async (cursor) => {
-          const page = await call<ExportPage>("fm.teal.site.exportPlays", {
-            cursor,
-          });
-          if (session.current !== current) throw new Error("Signed out");
-          return page;
-        },
-        setExportProgress,
-      );
+      const file =
+        source === "repo"
+          ? await downloadArchive(
+              current.did,
+              await getExportPds({ data: current.did }),
+              signal,
+              setExportProgress,
+            )
+          : await exportPlays(
+              current.did,
+              async (cursor) => {
+                const page = await call<ExportPage>(
+                  "fm.teal.site.exportPlays",
+                  { cursor },
+                );
+                signal.throwIfAborted();
+                return page;
+              },
+              (count) => setExportProgress({ count }),
+            );
+      signal.throwIfAborted();
       downloadPlays(file);
       setExportProgress(undefined);
     } catch {
-      if (session.current === current) setExportProgress("failed");
+      if (!signal.aborted) {
+        setExportProgress(source === "repo" ? "failed" : "index-failed");
+      }
+    } finally {
+      if (exporting.current === controller) exporting.current = undefined;
     }
   };
 
@@ -214,7 +247,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <Context.Provider
-      value={{ auth, error, signIn, signOut, call, exportProgress, startExport }}
+      value={{
+        auth,
+        error,
+        signIn,
+        signOut,
+        call,
+        exportProgress,
+        startExport,
+        cancelExport,
+      }}
     >
       {children}
     </Context.Provider>

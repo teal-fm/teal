@@ -29,12 +29,17 @@ two play collections only. Edits and deletes call two HappyView procedures,
 that the play is the caller's, write to the caller's PDS (both twins, when a
 play is in both collections), and update the listening history straight away.
 
-**Download listens (JSON)** in the account menu saves all your indexed
-listens as a JSON array. Each entry has the AT URI (`uri`), content ID
-(`cid`), and original play record (`value`). The browser calls the read-only
-`fm.teal.site.exportPlays` procedure in descending record key order. It uses
-the authenticated DID and the same stable-over-alpha rule as the site.
-The browser starts the download only after the last page arrives.
+**Download listens (ZIP)** fetches your public repository CAR directly from
+your PDS without sending credentials. A browser worker checks the repository
+DID and reads just the two Teal play collections. The ZIP contains JSON arrays
+of up to 50,000 listens each, in descending record key order. Each entry has
+the AT URI (`uri`), content ID (`cid`), and original play record (`value`).
+The stable record wins when both collections contain the same key.
+
+If the browser can't read the repository, **Download indexed listens (JSON)**
+uses the authenticated `fm.teal.site.exportPlays` procedure to download the
+listens HappyView has indexed as one JSON array. Either download can be
+cancelled from the account menu. Signing out also cancels it.
 
 Locally the site is an atproto loopback client, which needs no published
 metadata but has to run on `127.0.0.1` (signing in from `localhost` moves you
