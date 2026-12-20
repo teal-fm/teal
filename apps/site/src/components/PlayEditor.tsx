@@ -100,9 +100,9 @@ export function PlayEditor({
       .filter((artist) => artist.name);
     const edited = {
       trackName: trackName.trim(),
-      trackDiscriminant: trackDiscriminant?.trim() || undefined,
+      trackDiscriminant: trackDiscriminant?.trim() || "",
       releaseName: releaseName.trim() || undefined,
-      releaseDiscriminant: releaseDiscriminant?.trim() || undefined,
+      releaseDiscriminant: releaseDiscriminant?.trim() || "",
       // An empty ID unlinks.
       recordingMbId: recording?.id ?? "",
       releaseMbId: release?.id ?? "",
@@ -116,9 +116,9 @@ export function PlayEditor({
       onDone({
         ...play,
         trackName: edited.trackName,
-        trackDiscriminant: edited.trackDiscriminant,
+        trackDiscriminant: edited.trackDiscriminant || undefined,
         releaseName: edited.releaseName,
-        releaseDiscriminant: edited.releaseDiscriminant,
+        releaseDiscriminant: edited.releaseDiscriminant || undefined,
         artists: credits.map((artist) => artist.name),
         artistMbIds: credits.some((artist) => artist.mbid)
           ? credits.map((artist) => artist.mbid && `mbid:${artist.mbid}`)
@@ -245,7 +245,7 @@ export function PlayEditor({
             {showTrackDiscriminant ? (
               <input
                 id="play-track-discriminant"
-                maxLength={256}
+                maxLength={128}
                 value={trackDiscriminant}
                 onChange={(event) => setTrackDiscriminant(event.target.value)}
                 className={field}
@@ -409,7 +409,7 @@ export function PlayEditor({
             {showReleaseDiscriminant ? (
               <input
                 id="play-release-discriminant"
-                maxLength={256}
+                maxLength={128}
                 value={releaseDiscriminant}
                 onChange={(event) => setReleaseDiscriminant(event.target.value)}
                 className={field}
