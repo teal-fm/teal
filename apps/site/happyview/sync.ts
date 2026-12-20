@@ -20,7 +20,11 @@ const baseUrl = (process.env.HAPPYVIEW_URL ?? "http://127.0.0.1:3010").replace(
 const adminKey = process.env.HAPPYVIEW_ADMIN_KEY;
 
 const PLAY_COLLECTIONS = ["fm.teal.feed.play", "fm.teal.alpha.feed.play"];
-const PROCEDURES = new Set(["fm.teal.site.updatePlay", "fm.teal.site.deletePlay"]);
+const PROCEDURES = new Set([
+  "fm.teal.site.updatePlay",
+  "fm.teal.site.deletePlay",
+  "fm.teal.site.exportPlays",
+]);
 /** What signing in asks of a PDS: writes to the play collections and nothing else. */
 const SCOPES = ["atproto", ...PLAY_COLLECTIONS.map((c) => `repo:${c}`)].join(" ");
 

@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "deploy": "vite build && wrangler deploy",
+    "test": "node --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
     "cf-typegen": "wrangler types",
     "hv:sync": "node happyview/sync.ts"

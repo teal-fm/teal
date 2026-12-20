@@ -1,0 +1,45 @@
+{
+  "lexicon": 1,
+  "id": "fm.teal.site.exportPlays",
+  "description": "A page of the signed-in listener's original plays, in descending record key order.",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "cursor": { "type": "string", "maxLength": 512 }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["plays"],
+          "properties": {
+            "plays": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "#play" }
+            },
+            "cursor": { "type": "string" }
+          }
+        }
+      }
+    },
+    "play": {
+      "type": "object",
+      "required": ["uri", "cid", "record"],
+      "properties": {
+        "uri": { "type": "string", "format": "at-uri" },
+        "cid": { "type": "string", "format": "cid" },
+        "record": {
+          "type": "string",
+          "description": "Original JSON text, preserving arrays and numbers through Lua."
+        }
+      }
+    }
+  }
+}

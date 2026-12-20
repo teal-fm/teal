@@ -20,7 +20,7 @@ talks to HappyView directly (see below).
 
 ## Signing in
 
-People sign in with their atproto account to edit or delete their own
+People sign in with their atproto account to edit, delete, or download their own
 listens. The browser runs the OAuth flow with `@happyview/oauth-client-browser`
 against a *public* HappyView API client, so the session (a DPoP key and
 tokens) stays in that browser. It asks for `atproto` plus write access to the
@@ -28,6 +28,13 @@ two play collections only. Edits and deletes call two HappyView procedures,
 `fm.teal.site.updatePlay` and `fm.teal.site.deletePlay`. Their scripts check
 that the play is the caller's, write to the caller's PDS (both twins, when a
 play is in both collections), and update the listening history straight away.
+
+**Download listens (JSON)** in the account menu saves all your indexed
+listens as a JSON array. Each entry has the AT URI (`uri`), content ID
+(`cid`), and original play record (`value`). The browser calls the read-only
+`fm.teal.site.exportPlays` procedure in descending record key order. It uses
+the authenticated DID and the same stable-over-alpha rule as the site.
+The browser starts the download only after the last page arrives.
 
 Locally the site is an atproto loopback client, which needs no published
 metadata but has to run on `127.0.0.1` (signing in from `localhost` moves you
@@ -48,7 +55,7 @@ the PDS reads `/oauth-client-metadata.json`.
   `teal_listeners` maps integer keys to DIDs. The `teal_listens` view rebuilds
   each URI from the DID, collection and original record key. Music indexes
   store 32-bit name hashes and timestamps. Queries check the full names too.
-- `scripts/fm.teal.site.*.lua`: the query handlers, plain SQL over the projection.
+- `scripts/fm.teal.site.*.lua`: the query and procedure handlers.
   Leaderboards are cached in `teal_site_cache` for 2 minutes to a day, depending
   on the period. `fm.teal.site.getTopListenerArtists` keeps every artist's #1
   listener in `teal_top_listeners`, rebuilt from all plays at most daily.
