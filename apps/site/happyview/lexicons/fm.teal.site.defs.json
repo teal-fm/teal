@@ -28,6 +28,10 @@
           "type": "string",
           "description": "Borrowed from another play of the same artist and album, for the cover; only present when the play has no releaseMbId."
         },
+        "altCoverMbId": {
+          "type": "string",
+          "description": "Borrowed from another edition of the same artist and album, for the cover when this release has none; only present when the play has a releaseMbId."
+        },
         "recordingMbId": { "type": "string" },
         "isrc": { "type": "string" },
         "duration": { "type": "integer" },

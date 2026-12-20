@@ -27,6 +27,8 @@ export interface Play {
   releaseMbId?: string;
   /** Borrowed from another play of the same artist and album, for the cover; only when releaseMbId is absent. */
   coverMbId?: string;
+  /** Borrowed from another edition of the same artist and album, for the cover when this release has none; only when releaseMbId is present. */
+  altCoverMbId?: string;
   releaseDiscriminant?: string;
   recordingMbId?: string;
   isrc?: string;

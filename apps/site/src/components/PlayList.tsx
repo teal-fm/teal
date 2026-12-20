@@ -81,6 +81,7 @@ export function PlayRow({
       <Cover
         key={play.releaseMbId ?? play.coverMbId}
         releaseMbId={play.releaseMbId ?? play.coverMbId}
+        fallbackMbId={play.altCoverMbId}
       />
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">

@@ -11,7 +11,22 @@ function handle()
     .. " WHERE " .. same_name("q.artist", "p.artist")
     .. " AND " .. same_name("q.release_name", "p.release_name")
     .. " AND q.release_mbid IS NOT NULL ORDER BY q.played_at DESC LIMIT 1)) AS cover_mbid"
+  -- alt_cover_mbid: for a play that has its own release ID, the newest release
+  -- ID of another play of the same artist and album, for the cover when the
+  -- Cover Art Archive has none of the play's own. Only the album's 50 newest
+  -- plays are searched: popular single-edition albums would otherwise scan
+  -- their whole history on every row, as every play carries the same ID.
+  -- Display only, never stored.
+  local alt_cover =
+    "(CASE WHEN p.release_mbid IS NOT NULL THEN (SELECT w.release_mbid"
+    .. " FROM (SELECT q.release_mbid, q.played_at FROM teal_play_facts q"
+    .. " WHERE " .. same_name("q.artist", "p.artist")
+    .. " AND " .. same_name("q.release_name", "p.release_name")
+    .. " ORDER BY q.played_at DESC LIMIT 50) w"
+    .. " WHERE w.release_mbid IS NOT NULL AND w.release_mbid <> p.release_mbid"
+    .. " ORDER BY w.played_at DESC LIMIT 1) END) AS alt_cover_mbid"
   local sql = "SELECT p.uri, p.did, p.rkey, p.played_at, " .. cover_fallback
+    .. ", " .. alt_cover
     .. ", r.record FROM teal_listens p"
     .. " JOIN happyview_records r ON r.uri = p.uri WHERE true" .. period_filter("all", bind)
 
@@ -41,6 +56,7 @@ function handle()
     if play.releaseMbId == nil then
       play.coverMbId = str(row.cover_mbid)
     end
+    play.altCoverMbId = str(row.alt_cover_mbid)
     table.insert(plays, play)
   end
 
