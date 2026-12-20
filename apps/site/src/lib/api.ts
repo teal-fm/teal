@@ -116,6 +116,21 @@ export const getAuthConfig = createServerFn({ method: "GET" }).handler(() => {
   return instanceUrl && clientKey ? { instanceUrl, clientKey } : undefined;
 });
 
+/** The browser fetches its own public repository directly from the PDS. */
+export const getExportPds = createServerFn({ method: "GET" })
+  .validator((did: string) => {
+    if (typeof did !== "string" || !did.startsWith("did:"))
+      throw new Error("did is required");
+
+    return did;
+  })
+  .handler(async ({ data }) => {
+    const doc = await resolveActor(data);
+    if (!doc?.pds || doc.did !== data) throw new Error("Unknown repository");
+
+    return doc.pds;
+  });
+
 /** Names and avatars for accounts first seen in the live feed. */
 export const getProfilesFor = createServerFn({ method: "GET" })
   .validator((data: { dids: string[] }) => ({

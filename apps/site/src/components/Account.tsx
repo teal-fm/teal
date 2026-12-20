@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { Download, LoaderCircle, LogIn, LogOut, UserRound } from "lucide-react";
+import {
+  Download,
+  LoaderCircle,
+  LogIn,
+  LogOut,
+  UserRound,
+  X,
+} from "lucide-react";
 
 import { useAuth } from "~/lib/auth";
+import type { ArchiveProgress } from "~/lib/exportPlays";
 import { displayName, plural, profilePath } from "~/lib/format";
 import { Avatar } from "./Avatar";
 
@@ -11,9 +19,28 @@ const menu =
 const item =
   "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm hover:bg-teal-500/10";
 
+function progressLabel(progress: ArchiveProgress) {
+  if ("bytes" in progress) {
+    return progress.bytes
+      ? `Fetching data · ${Math.floor(progress.bytes / 1_000_000)} MB`
+      : "Fetching account data…";
+  }
+  return progress.count
+    ? `Preparing ${plural(progress.count, "listen")}…`
+    : "Preparing download…";
+}
+
 /** Sign in, or the signed-in person's menu. Hidden when sign-in isn't set up. */
 export function Account() {
-  const { auth, error, signIn, signOut, exportProgress, startExport } = useAuth();
+  const {
+    auth,
+    error,
+    signIn,
+    signOut,
+    exportProgress,
+    startExport,
+    cancelExport,
+  } = useAuth();
   const [open, setOpen] = useState(false);
   const [handle, setHandle] = useState("");
   const [busy, setBusy] = useState(false);
@@ -93,7 +120,10 @@ export function Account() {
               className="w-full rounded-full border border-teal-500/30 bg-white/70 px-4 py-2 text-sm outline-none transition placeholder:text-neutral-500 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/20 dark:bg-gray-950/60 dark:placeholder:text-teal-100/40"
             />
             {error && (
-              <p role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">
+              <p
+                role="alert"
+                className="mt-2 text-xs text-red-700 dark:text-red-300"
+              >
                 {error}
               </p>
             )}
@@ -140,37 +170,48 @@ export function Account() {
             <UserRound aria-hidden className="size-4" />
             Your listens
           </Link>
-          <button
-            type="button"
-            aria-live="polite"
-            disabled={typeof exportProgress === "number"}
-            onClick={() => void startExport()}
-            className={`${item} disabled:cursor-wait`}
-          >
-            {typeof exportProgress === "number" ? (
-              <>
-                <LoaderCircle
-                  aria-hidden
-                  className="size-4 motion-safe:animate-spin"
-                />
-                {exportProgress
-                  ? `Preparing ${plural(exportProgress, "listen")}…`
-                  : "Preparing download…"}
-              </>
-            ) : (
-              <>
-                <Download aria-hidden className="size-4" />
-                Download listens (JSON)
-              </>
-            )}
-          </button>
-          {exportProgress === "failed" && (
-            <p
-              role="alert"
-              className="px-3 pb-2 text-xs text-red-700 dark:text-red-300"
+          {typeof exportProgress === "object" ? (
+            <div className="flex items-center gap-2.5 pl-3 text-sm">
+              <LoaderCircle
+                aria-hidden
+                className="size-4 shrink-0 motion-safe:animate-spin"
+              />
+              <span role="status">{progressLabel(exportProgress)}</span>
+              <button
+                type="button"
+                onClick={cancelExport}
+                aria-label="Cancel download"
+                title="Cancel download"
+                className="ml-auto rounded-xl p-2.5 hover:bg-teal-500/10"
+              >
+                <X aria-hidden className="size-4" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void startExport()}
+              className={item}
             >
-              Couldn’t download all your listens. Please try again.
-            </p>
+              <Download aria-hidden className="size-4" />
+              Download listens (ZIP)
+            </button>
+          )}
+          {typeof exportProgress === "string" && (
+            <div className="px-3 pb-2 text-xs">
+              <p role="alert" className="text-red-700 dark:text-red-300">
+                {exportProgress === "failed"
+                  ? "Couldn’t read your account archive. Try again or download the listens Teal has indexed."
+                  : "Couldn’t download your indexed listens. Please try again."}
+              </p>
+              <button
+                type="button"
+                onClick={() => void startExport("index")}
+                className="mt-1 text-teal-700 underline dark:text-teal-300"
+              >
+                Download indexed listens (JSON)
+              </button>
+            </div>
           )}
           <button
             type="button"
