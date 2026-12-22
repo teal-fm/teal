@@ -236,6 +236,11 @@ function ListenPage() {
           <div className="min-w-0">
             <h1 className="font-display break-words text-3xl font-medium sm:text-4xl">
               <TrackLink artist={play.artists[0]} track={play.trackName} />
+              {play.trackDiscriminant && (
+                <span className="ml-1 text-2xl text-neutral-500 dark:text-teal-100/50">
+                  ({play.trackDiscriminant})
+                </span>
+              )}
             </h1>
             <p className="mt-1 break-words text-lg">
               <ArtistNames artists={play.artists} />
@@ -243,6 +248,11 @@ function ListenPage() {
             {play.releaseName && (
               <p className="break-words text-neutral-600 dark:text-teal-100/60">
                 <AlbumLink artist={play.artists[0]} album={play.releaseName} />
+                {play.releaseDiscriminant && (
+                  <span className="ml-1 text-xs text-neutral-500 dark:text-teal-100/50">
+                    ({play.releaseDiscriminant})
+                  </span>
+                )}
               </p>
             )}
             <div className="mt-4 flex flex-wrap gap-2 empty:hidden">

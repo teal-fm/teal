@@ -2,7 +2,7 @@
 -- MusicBrainz recording, release and artists it's linked to, in both play
 -- collections when the play has an alpha twin. An ID that isn't sent stays as
 -- it is (an artist's, only while the artist keeps their name); an empty one
--- unlinks.
+-- unlinks. Ditto for track and release discriminants.
 local function trimmed(value)
   if type(value) ~= "string" then return nil end
   value = string.match(value, "^%s*(.-)%s*$")
@@ -10,9 +10,19 @@ local function trimmed(value)
   return value
 end
 
+local function optional_text(value, what)
+  if value == nil then return nil end
+  if type(value) ~= "string" then error(what, 0) end
+  return trimmed(value)
+end
+
 -- The play lexicons cap these at 256 bytes.
 local function too_long(value)
   return value and #value > 256
+end
+
+local function discriminant_too_long(value)
+  return value and #value > 128
 end
 
 local UUID = "^" .. string.rep("%x", 8) .. "%-" .. string.rep("%x", 4) .. "%-"
@@ -63,6 +73,8 @@ function handle()
   local ok, parsed = pcall(function()
     return {
       artists = artists_input(input.artists),
+      trackDiscriminant = optional_text(input.trackDiscriminant, "The track discriminant must be text."),
+      releaseDiscriminant = optional_text(input.releaseDiscriminant, "The release discriminant must be text."),
       recording = mbid_input(input.recordingMbId, "That recording ID isn't a MusicBrainz ID."),
       release = mbid_input(input.releaseMbId, "That release ID isn't a MusicBrainz ID."),
     }
@@ -73,6 +85,10 @@ function handle()
   if #names > 32 then return refuse("InvalidRequest", "That's more than 32 artists.") end
   if too_long(track) or too_long(release) then
     return refuse("InvalidRequest", "Names can be at most 256 characters.")
+  end
+  if discriminant_too_long(parsed.trackDiscriminant)
+    or discriminant_too_long(parsed.releaseDiscriminant) then
+    return refuse("InvalidRequest", "Discriminants can be at most 128 characters.")
   end
   for _, artist in ipairs(names) do
     if too_long(artist.name) then return refuse("InvalidRequest", "Names can be at most 256 characters.") end
@@ -114,6 +130,12 @@ function handle()
 
     r.trackName = track
     r.releaseName = release
+    if input.trackDiscriminant ~= nil then
+      r.trackDiscriminant = parsed.trackDiscriminant
+    end
+    if input.releaseDiscriminant ~= nil then
+      r.releaseDiscriminant = parsed.releaseDiscriminant
+    end
     r.artists = #artists > 0 and artists or nil
     -- The older flat fields would contradict the edit, so they go.
     r.artistNames = nil
