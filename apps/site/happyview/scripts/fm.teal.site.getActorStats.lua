@@ -29,11 +29,18 @@ function handle()
     )
 
     local releases = db.raw(
-      [[SELECT p.release_name AS "releaseName", p.artist, max(p.release_mbid) AS "releaseMbId",
-          count(*) AS plays]] .. mine
-        .. " AND p.release_name IS NOT NULL GROUP BY p.release_name, p.artist ORDER BY plays DESC, p.release_name, p.artist" .. top,
+      album_rows(mine, true) .. [[
+      SELECT (array_agg(release_name ORDER BY plays DESC, release_name))[1] AS "releaseName",
+        (array_agg(label ORDER BY plays DESC, label))[1] AS artist,
+        (array_agg(cover ORDER BY plays DESC, cover) FILTER (WHERE cover IS NOT NULL))[1] AS "releaseMbId",
+        CASE WHEN bool_and(key <> lower(label)) THEN 1 END AS "creditOnly",
+        sum(plays)::bigint AS plays
+      FROM credited GROUP BY album, lower(label) ORDER BY plays DESC, album, lower(label)]] .. top,
       args
     )
+    for _, release in ipairs(releases) do
+      release.creditOnly = tonumber(release.creditOnly) == 1 or nil
+    end
 
     return {
       did = actor,
@@ -43,6 +50,7 @@ function handle()
       artists = artists,
       tracks = tracks,
       releases = releases,
+      pendingReleases = pending_releases(),
     }
   end)
 end

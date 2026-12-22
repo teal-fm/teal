@@ -68,6 +68,10 @@ the PDS reads `/oauth-client-metadata.json`.
   and spilling multiple copies of the leaderboard to disk.
 - `scripts/fm.teal.site.updatePlay.lua`, `scripts/fm.teal.site.deletePlay.lua`:
   the procedures behind editing and deleting your own listens.
+- `scripts/fm.teal.site.resolveReleases.lua`: looks up release IDs on
+  MusicBrainz for their title and album artist, which it keeps in
+  `teal_releases`. Queries queue the IDs they meet, and the site calls this
+  in the background when some are waiting.
 - `scripts/prelude.lua`: helpers shared by all of the above. `sync.ts`
   prepends it to each script, since the sandbox has no `require`.
 - [`watchdog.ts`](happyview/watchdog.ts) runs every five minutes as the
@@ -155,6 +159,10 @@ changes how it fills `teal_play_facts`, backfill again to rebuild existing rows.
   listens to it most, its top tracks and albums, and its latest listens. Music
   is found by name, in any case, and a play counts towards its first artist
   only. Names in every list link here.
+  Albums are the exception. Plays don't say who an album is by, so
+  `album_rows` in `prelude.lua` works it out from guest credits, MusicBrainz,
+  and how many artists share the album. A compilation is one album by Various
+  Artists on profiles and has one page.
 - `/listens`: everyone's listens, newest first, paged.
 - `/listen/$actor/$rkey`: one listen, by the listener's handle or DID and the
   play's record key, so anything can link to a listen. It reads the record from

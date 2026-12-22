@@ -1,7 +1,6 @@
 -- Artist, track and album pages are crawled one after another, and each
 -- page's stats read every play of the artist, so answers are kept in
--- teal_site_cache for MAX_AGE. Expired entries are swept now and then.
-local MAX_AGE = 900
+-- teal_site_cache for MUSIC_MAX_AGE. Expired entries are swept now and then.
 
 local function compute(period, top, offset)
   -- Names as most listeners' clients write them. mode() skips NULLs.
@@ -53,9 +52,14 @@ local function compute(period, top, offset)
     end
   end
 
+  local album = str(params.release) and not str(params.track)
+    and album_of(params.artist, params.release) or {}
+
   return {
     period = period,
-    artist = about.artist,
+    pendingReleases = str(params.release) and pending_releases() or nil,
+    artist = album.artist or about.artist,
+    creditOnly = album.creditOnly or nil,
     trackName = str(params.track) and about.track or nil,
     releaseName = (str(params.track) or str(params.release)) and about.release_name or nil,
     releaseMbId = about.release_mbid,
@@ -89,7 +93,7 @@ function handle()
   local key = cache_key(period, limit, offset)
 
   return with_schema(function()
-    local fresh_after = os.time() - MAX_AGE
+    local fresh_after = os.time() - MUSIC_MAX_AGE
     local cached = db.raw(
       "SELECT value FROM teal_site_cache WHERE key = $1 AND computed_at >= $2",
       { key, fresh_after }

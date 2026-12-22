@@ -4,6 +4,19 @@ HappyView owns the original records in `happyview_records`. Only the site's
 derived data changes. A fresh install gets the SQL in this directory from
 `sync.ts`. The `-- next` lines delimit individual statements for HappyView.
 
+## Album pages on an existing site
+
+Album pages find every artist on an album through `teal_facts_album`. Fresh
+installs create it. On an existing site, build it by hand, outside a
+transaction, before deploying the scripts. Until it's there and valid, album
+pages show one artist's plays, as they did before, and a compilation's page is
+not found.
+
+```sql
+CREATE INDEX CONCURRENTLY teal_facts_album ON teal_play_facts
+  (hashtext(lower(release_name)), played_at DESC) WHERE release_name IS NOT NULL;
+```
+
 ## Upgrade an existing site
 
 Run the SQL files below with `psql -X -v ON_ERROR_STOP=1 -f <file>` from this

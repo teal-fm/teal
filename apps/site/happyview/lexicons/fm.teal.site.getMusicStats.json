@@ -48,7 +48,15 @@
             "period": { "type": "string" },
             "artist": {
               "type": "string",
-              "description": "The artist's name as it's usually written. Absent when nobody has played this."
+              "description": "The artist's name as it's usually written, or who an album is by. Absent when nobody has played this."
+            },
+            "creditOnly": {
+              "type": "boolean",
+              "description": "Set when an album's artist is only a credit, such as Various Artists, that none of its plays are by."
+            },
+            "pendingReleases": {
+              "type": "boolean",
+              "description": "Set for an album when resolveReleases has album artists to look up."
             },
             "trackName": { "type": "string" },
             "releaseName": {

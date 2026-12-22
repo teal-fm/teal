@@ -136,7 +136,11 @@ export function TrackRanking({
               </span>
               {item.artist && !hideArtist && (
                 <span className="block truncate text-sm text-neutral-600 dark:text-teal-100/60">
-                  <ArtistLink artist={item.artist} />
+                  {"creditOnly" in item && item.creditOnly ? (
+                    item.artist
+                  ) : (
+                    <ArtistLink artist={item.artist} />
+                  )}
                 </span>
               )}
             </span>
