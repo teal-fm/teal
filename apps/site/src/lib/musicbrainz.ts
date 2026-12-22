@@ -1,11 +1,11 @@
 /**
  * MusicBrainz lookups for linking a play to its recording, release and
- * artists. The web service is CORS-open, so the browser calls it directly and
+ * artists, and for finding a release's group when it has no cover. The web service is CORS-open, so the browser calls it directly and
  * each person's searches count against their own IP's rate limit (one request
  * a second), which requests here are spaced to respect.
  */
 
-import { duration } from "./format";
+import { duration } from "./format.ts";
 
 const API = "https://musicbrainz.org/ws/2";
 
@@ -119,7 +119,7 @@ interface RawRelease {
   country?: string;
   status?: string;
   "artist-credit"?: RawCredit[];
-  "release-group"?: { "primary-type"?: string };
+  "release-group"?: { id?: string; "primary-type"?: string };
   media?: { format?: string; "track-count"?: number }[];
 }
 interface RawRecording {
@@ -312,6 +312,59 @@ export async function recordingsByIsrc(
     if (error instanceof MbNotFound) return [];
     throw error;
   }
+}
+
+// Release groups, for covers. A search takes up to 100 release IDs.
+const GROUP_BATCH = 100;
+/** How long to gather IDs, as a page's missing covers fail close together. */
+const GROUP_DELAY = 150;
+const groups = new Map<string, Promise<string | undefined>>();
+const waiting = new Map<string, (group?: string) => void>();
+let lookingUpGroups = false;
+
+async function lookUpGroups() {
+  if (lookingUpGroups) return;
+  lookingUpGroups = true;
+  while (waiting.size > 0) {
+    // Covers go after any searches already in line, and never reserve a slot ahead.
+    await sleep(GROUP_DELAY);
+    while (nextSlot > Date.now()) await sleep(nextSlot - Date.now());
+
+    const batch = [...waiting].slice(0, GROUP_BATCH);
+    for (const [id] of batch) waiting.delete(id);
+    try {
+      const { releases } = await get<{ releases: RawRelease[] }>("release", {
+        query: `reid:(${batch.map(([id]) => id).join(" OR ")})`,
+        limit: String(GROUP_BATCH),
+      });
+      const found = new Map(
+        releases.map((raw) => [raw.id, raw["release-group"]?.id]),
+      );
+      for (const [id, resolve] of batch) resolve(found.get(id));
+    } catch {
+      // Forgotten, so the next cover to ask tries again.
+      for (const [id, resolve] of batch) {
+        groups.delete(id);
+        resolve();
+      }
+    }
+  }
+  lookingUpGroups = false;
+}
+
+/**
+ * The release group (the album across all its editions) of a bare release MBID;
+ * undefined when MusicBrainz has none or can't say. Never rejects.
+ */
+export function releaseGroupOf(id: string): Promise<string | undefined> {
+  let group = groups.get(id);
+  if (!group) {
+    group = new Promise((resolve) => waiting.set(id, resolve));
+    groups.set(id, group);
+    void lookUpGroups();
+  }
+
+  return group;
 }
 
 export const mbUrl = (kind: MbKind, id: string) =>

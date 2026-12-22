@@ -15,11 +15,15 @@ export function mbid(value?: string) {
   return id && /^[0-9a-f-]{36}$/i.test(id) ? id.toLowerCase() : undefined;
 }
 
-/** Cover Art Archive thumbnail for a release MBID. */
-export function coverUrl(releaseMbId?: string, size: 250 | 500 = 250) {
-  const id = mbid(releaseMbId);
+/** Cover Art Archive thumbnail for a release MBID, or for a release group's. */
+export function coverUrl(
+  value?: string,
+  size: 250 | 500 = 250,
+  kind: "release" | "release-group" = "release",
+) {
+  const id = mbid(value);
 
-  return id && `https://coverartarchive.org/release/${id}/front-${size}`;
+  return id && `https://coverartarchive.org/${kind}/${id}/front-${size}`;
 }
 
 /** A track length in seconds as "3:07" or "1:02:45". */

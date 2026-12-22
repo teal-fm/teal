@@ -15,8 +15,9 @@ browser ──▶ Worker (TanStack Start, SSR + server functions)
 The browser talks to the Worker, plus a few public services: Bluesky's
 typeahead in the search box, cover art from the Cover Art Archive, Jetstream
 for the live "Just played" list, and MusicBrainz's web service in the listen
-editor. Signing in is the exception that
-talks to HappyView directly (see below).
+editor and for covers: when a release has no artwork, its release group's is
+shown instead, and only MusicBrainz knows which group that is. Signing in is
+the exception that talks to HappyView directly (see below).
 
 ## Signing in
 
