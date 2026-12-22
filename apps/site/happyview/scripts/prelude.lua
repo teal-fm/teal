@@ -7,6 +7,15 @@
 -- account that moved off the alpha namespace often holds the same play in
 -- both collections under the same rkey, and the stable copy wins.
 local SCHEMA = {
+  -- Titles and album artists of MusicBrainz releases, looked up by
+  -- resolveReleases. checked_at is 0 until then; the rest stays NULL for an ID
+  -- MusicBrainz doesn't know.
+  [[CREATE TABLE IF NOT EXISTS teal_releases (
+    id TEXT PRIMARY KEY,
+    title TEXT,
+    artist TEXT,
+    checked_at BIGINT NOT NULL DEFAULT 0
+  )]],
   -- Leaderboards, recomputed once they go stale.
   [[CREATE TABLE IF NOT EXISTS teal_site_cache (
     key TEXT PRIMARY KEY,
@@ -40,6 +49,10 @@ local function with_schema(fn)
       WHEN to_regclass('teal_listens') IS NOT NULL AND EXISTS (
         SELECT FROM pg_trigger WHERE tgrelid=to_regclass('teal_listens') AND tgname='teal_route'
       ) THEN 'ready' ELSE 'empty' END AS storage]])[1]
+  if state and state.storage == "ready" and string.find(tostring(result), "teal_releases", 1, true) then
+    pcall(db.raw, SCHEMA[1])
+    return fn()
+  end
   if state and state.storage ~= "empty" then error(result, 0) end
   for _, statement in ipairs(SCHEMA) do
     pcall(db.raw, statement)
@@ -122,12 +135,187 @@ local function same_name(column, value)
     .. " AND COALESCE(" .. a .. " = " .. b .. ", false)"
 end
 
--- A play counts towards its first artist only, as on the leaderboards.
+-- Albums --------------------------------------------------------------------
+
+-- Plays name their track's artists but not the album's, so a compilation, or
+-- an album with guests, looks like one album per artist. album_rows works out
+-- who each album is by, only ever joining artists who share an album name:
+--   1. "A feat. B" and "A & B" belong to A, when A is on the album too.
+--   2. MusicBrainz's album artist wins, if the release's title matches. Clients
+--      often attach some other release the song is on.
+--   3. MIN_POOL or more other artists make a compilation, or are guests of
+--      whoever has most of the album's plays over several tracks. Unrelated
+--      singles share names too ("Stay", "Home"), but those are played for
+--      their title track, which compilations rarely have.
+local MIN_POOL = 4
+
+-- Names that many artists have given an album of their own.
+local GENERIC_NAMES = "'greatest hits', 'the greatest hits', 'best of', 'the best of', 'the collection',"
+  .. " 'christmas', 'merry christmas', 'singles', 'spotify singles', 'live', 'remixes', 'demos'"
+
+-- An album name without its edition: "Rare (Deluxe)" and "Rare - EP" are "rare".
+local function base_name(column)
+  return "regexp_replace(lower(" .. column .. "), '\\s+[-–(\\[].*$', '')"
+end
+
+local function title_key(column)
+  return "regexp_replace(" .. base_name(column) .. ", '[^[:alnum:]]+', '', 'g')"
+end
+
+-- CTEs ending in `credited`: a row per (album, artist) among the plays in
+-- `plays` (a FROM and WHERE over teal_play_facts p), with `label`, the album's
+-- artist. `pooled` rows got theirs from rule 3. With `borrow`, a row with no
+-- release ID uses one from anyone's recent plays of that artist and album.
+-- IDs met for the first time wait in teal_releases for resolveReleases, which
+-- the site calls in the background.
+local function album_rows(plays, borrow)
+  local borrowed = borrow and [[ LEFT JOIN LATERAL (
+      SELECT r.release_mbid FROM (
+        SELECT q.release_mbid FROM teal_play_facts q
+        WHERE ]] .. same_name("q.artist", "n.artist") .. " AND " .. same_name("q.release_name", "n.release_name") .. [[
+        ORDER BY q.played_at DESC LIMIT 50
+      ) r WHERE r.release_mbid IS NOT NULL LIMIT 1
+    ) b ON n.mbid IS NULL]] or " CROSS JOIN (SELECT NULL::text AS release_mbid) b"
+  return [[
+    WITH spelled AS (
+      SELECT p.release_name, p.artist, count(*) AS plays,
+        mode() WITHIN GROUP (ORDER BY p.release_mbid) AS mbid,
+        min(lower(p.track)) AS first_track, max(lower(p.track)) AS last_track
+      ]] .. plays .. [[ AND p.release_name IS NOT NULL GROUP BY p.release_name, p.artist
+    ), named AS (
+      SELECT lower(release_name) AS album, lower(COALESCE(artist, '')) AS key,
+        (array_agg(release_name ORDER BY plays DESC, release_name))[1] AS release_name,
+        (array_agg(artist ORDER BY plays DESC, artist))[1] AS artist,
+        (array_agg(mbid ORDER BY plays DESC, mbid) FILTER (WHERE mbid IS NOT NULL))[1] AS mbid,
+        sum(plays)::bigint AS plays, min(first_track) AS first_track, max(last_track) AS last_track,
+        count(*) OVER (PARTITION BY lower(release_name)) AS artists
+      FROM spelled GROUP BY 1, 2
+    ), shared AS MATERIALIZED (
+      SELECT n.*, COALESCE(n.mbid, b.release_mbid) AS cover,
+        lower(right(COALESCE(n.mbid, b.release_mbid), 36)) AS id
+      FROM named n]] .. borrowed .. [[ WHERE n.artists > 1 AND n.key <> ''
+    ), guests AS (
+      SELECT DISTINCT ON (g.album, g.key) g.album, g.key, o.key AS lead, o.artist AS lead_artist
+      FROM shared g JOIN shared o ON o.album = g.album AND length(o.key) < length(g.key)
+        AND starts_with(g.key, o.key)
+        AND substr(g.key, length(o.key) + 1) ~ '^(,|;|/| & | and | x | × | with | feat| ft\M| \()'
+      ORDER BY g.album, g.key, length(o.key)
+    ), led AS (
+      SELECT s.*, COALESCE(l.lead, s.key) AS lead, COALESCE(l.lead_artist, s.artist) AS lead_artist,
+        CASE WHEN ]] .. title_key("r.title") .. " = " .. title_key("s.release_name") .. [[ THEN r.artist END AS credit,
+        starts_with(s.first_track, ]] .. base_name("s.release_name") .. [[)
+          AND starts_with(s.last_track, ]] .. base_name("s.release_name") .. [[) AS title_track
+      FROM shared s LEFT JOIN teal_releases r ON r.id = s.id
+        LEFT JOIN guests l ON l.album = s.album AND l.key = s.key
+    ), leads AS (
+      SELECT album, lead, max(lead_artist) AS name, sum(plays) AS plays, bool_and(title_track) AS title_track,
+        (array_agg(credit ORDER BY plays DESC, credit) FILTER (WHERE credit IS NOT NULL))[1] AS credit,
+        min(first_track) <> max(last_track)
+          AND sum(plays) * 2 > sum(sum(plays)) OVER (PARTITION BY album) AS main
+      FROM led GROUP BY album, lead
+    ), joint AS (
+      SELECT DISTINCT ON (album) album, COALESCE(credit, name) AS label
+      FROM leads WHERE credit IS NOT NULL OR main
+      GROUP BY album, 2 HAVING count(*) > 1 OR bool_or(main) OR lower(COALESCE(credit, name)) = 'various artists'
+      ORDER BY album, sum(plays) DESC, 2
+    ), pools AS (
+      SELECT l.album, COALESCE(max(j.label), 'Various Artists') AS label
+      FROM leads l LEFT JOIN joint j USING (album)
+      WHERE (l.credit IS NULL OR l.credit = j.label) AND l.album NOT IN (]] .. GENERIC_NAMES .. [[)
+      GROUP BY l.album HAVING count(*) FILTER (WHERE NOT l.title_track) >= ]] .. MIN_POOL .. [[
+
+        AND count(*) FILTER (WHERE l.title_track) * 5 <= count(*)
+    ), credited AS (
+      SELECT n.album, n.key, n.release_name, n.artist, n.plays, COALESCE(d.cover, n.mbid) AS cover, d.id,
+        COALESCE(l.credit, o.label, d.lead_artist, n.artist) AS label,
+        l.credit IS NULL AND o.label IS NOT NULL AS pooled,
+        l.credit IS NULL AND NOT l.title_track AS loose
+      FROM named n LEFT JOIN led d USING (album, key)
+        LEFT JOIN leads l ON l.album = d.album AND l.lead = d.lead
+        LEFT JOIN pools o ON o.album = d.album AND NOT l.title_track
+    ), queued AS (
+      INSERT INTO teal_releases (id)
+      SELECT c.id FROM credited c
+      WHERE c.id ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+        AND NOT EXISTS (SELECT FROM teal_releases r WHERE r.id = c.id)
+      GROUP BY c.id ORDER BY sum(c.plays) DESC LIMIT 500
+      ON CONFLICT DO NOTHING
+    )]]
+end
+
+-- True, or nil, when resolveReleases has something to look up.
+local function pending_releases()
+  return db.raw("SELECT 1 AS n FROM teal_releases WHERE checked_at = 0 LIMIT 1")[1] ~= nil or nil
+end
+
+-- How long music pages, and the album artists they rely on, stay cached.
+local MUSIC_MAX_AGE = 900
+
+-- The artists whose plays make up `artist`'s album `release`, as a JSON array
+-- of lowercase names, and who the album is by. `artist` is the album's artist
+-- or anyone on it. Someone only pooled into a compilation keeps to their own
+-- plays: across every listener, one name can be many albums. A
+-- compilation only one listener's plays add up to gets everyone it could mean.
+local function album_of(artist, release)
+  -- Built by hand on existing installations; without it this reads every play.
+  local ready = db.raw([[SELECT 1 AS ok FROM pg_index
+    WHERE indexrelid = to_regclass('teal_facts_album') AND indisvalid]])[1]
+  if not ready then return nil end
+
+  local key = "music:album:" .. string.lower(artist) .. "\31" .. string.lower(release)
+  local cached = db.raw(
+    "SELECT value FROM teal_site_cache WHERE key = $1 AND computed_at >= $2",
+    { key, os.time() - MUSIC_MAX_AGE }
+  )[1]
+  if cached then return json.decode(cached.value) end
+
+  local args, bind = new_params()
+  local plays = " FROM teal_play_facts p WHERE " .. same_name("p.release_name", bind(release))
+  local name = "lower(" .. bind(artist) .. ")"
+  local album = db.raw(album_rows(plays, false) .. [[, wanted AS (
+      SELECT COALESCE((SELECT lower(label) FROM credited WHERE key = ]] .. name .. [[ AND NOT pooled), ]] .. name .. [[) AS label
+    ), matched AS (
+      SELECT c.*, lower(c.label) = w.label OR c.key = ]] .. name .. [[ AS exact, w.label AS wanted
+      FROM credited c, wanted w
+    ), members AS (
+      SELECT * FROM matched WHERE exact
+        OR (loose AND wanted = 'various artists' AND NOT EXISTS (SELECT FROM matched WHERE exact))
+    )
+    SELECT json_agg(key)::text AS members, count(*) AS count,
+      (array_agg(label ORDER BY plays DESC) FILTER (WHERE lower(label) = wanted))[1] AS artist,
+      bool_and(key <> wanted)::integer AS credit_only
+    FROM members]], args)[1]
+  local found = {}
+  if album and (tonumber(album.count) or 0) > 0 then
+    found = {
+      members = album.members,
+      count = tonumber(album.count),
+      artist = str(album.artist) or artist,
+      creditOnly = tonumber(album.credit_only) == 1,
+    }
+  end
+  db.raw(
+    [[INSERT INTO teal_site_cache (key, value, computed_at) VALUES ($1, $2, $3)
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, computed_at = EXCLUDED.computed_at]],
+    { key, json.encode(found), os.time() }
+  )
+  return found
+end
+
+-- A play counts towards its first artist only, as on the leaderboards, except
+-- on an album, which has every play of it whoever the track is by.
 local function music_filter(query, bind)
   local artist = str(query.artist)
   if not artist then return "" end
-  local sql = " AND " .. same_name("p.artist", bind(artist))
   local track, release = str(query.track), str(query.release)
+  if release and not track then
+    local album = album_of(artist, release)
+    if album and album.members then
+      return " AND " .. same_name("p.release_name", bind(release))
+        .. " AND lower(p.artist) IN (SELECT json_array_elements_text(" .. bind(album.members) .. "::json))"
+    end
+  end
+  local sql = " AND " .. same_name("p.artist", bind(artist))
   if track then sql = sql .. " AND " .. same_name("p.track", bind(track)) end
   if release then sql = sql .. " AND " .. same_name("p.release_name", bind(release)) end
   return sql

@@ -72,6 +72,10 @@
         "releaseName": { "type": "string" },
         "artist": { "type": "string" },
         "releaseMbId": { "type": "string" },
+        "creditOnly": {
+          "type": "boolean",
+          "description": "Set when the artist is only an album credit, such as Various Artists, that none of its plays are by."
+        },
         "plays": { "type": "integer" }
       }
     }

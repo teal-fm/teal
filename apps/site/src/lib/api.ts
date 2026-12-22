@@ -181,20 +181,45 @@ export const getTopListenerArtists = createServerFn({ method: "GET" })
   })
   .handler(({ data }) => topListenerArtists(data.did, 1000));
 
+/**
+ * Looks up album artists met for the first time, after this response, so
+ * albums split between artists join up on a later one.
+ */
+const resolveReleases = () =>
+  happyviewInBackground("fm.teal.site.resolveReleases", {});
+
+/** Someone's top music. */
+async function actorStats(params: {
+  did: string;
+  period: Period;
+  limit?: number;
+  offset?: number;
+}): Promise<ActorStats> {
+  const raw = await happyview<ActorStats>(
+    "fm.teal.site.getActorStats",
+    params,
+    60,
+  );
+  if (raw.pendingReleases) resolveReleases();
+
+  return {
+    ...raw,
+    artists: list(raw.artists),
+    tracks: list(raw.tracks),
+    releases: list(raw.releases),
+  };
+}
+
 export const getProfilePage = createServerFn({ method: "GET" })
   .validator((data: { actor: string; period: Period }) => data)
   .handler(async ({ data }) => {
     const doc = await resolveActor(data.actor);
     if (!doc) throw notFound();
 
-    const [profiles, rawStats, plays, nowPlaying, topListener] =
+    const [profiles, stats, plays, nowPlaying, topListener] =
       await Promise.all([
         getProfiles([doc.did]),
-        happyview<ActorStats>(
-          "fm.teal.site.getActorStats",
-          { did: doc.did, period: data.period },
-          60,
-        ),
+        actorStats({ did: doc.did, period: data.period }),
         playsPage({ did: doc.did }, undefined, 30),
         getNowPlaying(doc.did),
         topListenerArtists(doc.did, 3),
@@ -203,12 +228,6 @@ export const getProfilePage = createServerFn({ method: "GET" })
       ...profiles[doc.did],
       did: doc.did,
       handle: doc.handle,
-    };
-    const stats: ActorStats = {
-      ...rawStats,
-      artists: list(rawStats.artists),
-      tracks: list(rawStats.tracks),
-      releases: list(rawStats.releases),
     };
 
     return {
@@ -233,20 +252,9 @@ export const getMoreActorStats = createServerFn({ method: "GET" })
 
     return data;
   })
-  .handler(async ({ data: { did, period, offset } }) => {
-    const raw = await happyview<ActorStats>(
-      "fm.teal.site.getActorStats",
-      { did, period, limit: 10, offset },
-      60,
-    );
-
-    return {
-      ...raw,
-      artists: list(raw.artists),
-      tracks: list(raw.tracks),
-      releases: list(raw.releases),
-    };
-  });
+  .handler(({ data: { did, period, offset } }) =>
+    actorStats({ did, period, limit: 10, offset }),
+  );
 
 /** An artist, track or album page: its leaderboards and latest listens. */
 export const getMusicPage = createServerFn({ method: "GET" })
@@ -261,6 +269,7 @@ export const getMusicPage = createServerFn({ method: "GET" })
       playsPage(music, undefined, 30),
     ]);
     if (!raw.totalPlays) throw notFound();
+    if (raw.pendingReleases) resolveReleases();
 
     const stats: MusicStats = {
       ...raw,

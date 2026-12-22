@@ -111,7 +111,9 @@ export function MusicPage({
                     data: { music, period, offset },
                   }).then(({ stats }) => stats.tracks)
                 }
-                render={(tracks) => <TrackRanking tracks={tracks} hideArtist />}
+                render={(tracks) => (
+                  <TrackRanking tracks={tracks} hideArtist={isArtist} />
+                )}
               />
             </Card>
           )}

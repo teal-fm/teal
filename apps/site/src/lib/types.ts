@@ -54,6 +54,8 @@ export interface TrackStat {
 export interface ReleaseStat {
   releaseName: string;
   artist?: string;
+  /** The artist is only an album credit, such as Various Artists, with no plays of its own. */
+  creditOnly?: boolean;
   releaseMbId?: string;
   plays: number;
 }
@@ -70,6 +72,7 @@ export interface Leaderboard {
   stale?: boolean;
 }
 
+/** pendingReleases: album artists are waiting to be looked up, which follows in the background. */
 export interface ActorStats {
   did: string;
   period: Period;
@@ -78,6 +81,7 @@ export interface ActorStats {
   artists: ArtistStat[];
   tracks: TrackStat[];
   releases: ReleaseStat[];
+  pendingReleases?: boolean;
 }
 
 /** An artist someone is the all-time #1 listener of. */
@@ -111,6 +115,10 @@ export interface MusicStats {
   period: Period;
   /** Names as they're usually written; absent when nobody has played this. */
   artist?: string;
+  /** An album's artist that is only a credit, as on ReleaseStat. */
+  creditOnly?: boolean;
+  /** As on ActorStats, for albums. */
+  pendingReleases?: boolean;
   trackName?: string;
   /** The album, or the one a track is usually played from. */
   releaseName?: string;

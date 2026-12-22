@@ -58,6 +58,10 @@
             "releases": {
               "type": "array",
               "items": { "type": "ref", "ref": "fm.teal.site.defs#release" }
+            },
+            "pendingReleases": {
+              "type": "boolean",
+              "description": "Set when resolveReleases has album artists to look up."
             }
           }
         }

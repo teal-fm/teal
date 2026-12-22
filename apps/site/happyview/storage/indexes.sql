@@ -14,3 +14,8 @@ CREATE INDEX IF NOT EXISTS teal_facts_track ON teal_play_facts
 CREATE INDEX IF NOT EXISTS teal_facts_release ON teal_play_facts
   (hashtext(lower(artist)), hashtext(lower(release_name)), played_at DESC)
   WHERE release_name IS NOT NULL;
+-- next
+-- An album whoever its tracks are by, for album pages.
+CREATE INDEX IF NOT EXISTS teal_facts_album ON teal_play_facts
+  (hashtext(lower(release_name)), played_at DESC)
+  WHERE release_name IS NOT NULL;

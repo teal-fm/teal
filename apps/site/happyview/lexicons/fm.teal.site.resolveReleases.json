@@ -1,0 +1,18 @@
+{
+  "lexicon": 1,
+  "id": "fm.teal.site.resolveReleases",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Looks up the album artists of releases met since the last call. The site calls this in the background when getActorStats says some are pending.",
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["resolved"],
+          "properties": { "resolved": { "type": "integer" } }
+        }
+      }
+    }
+  }
+}

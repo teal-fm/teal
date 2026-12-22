@@ -38,7 +38,11 @@ function AlbumPage() {
       filter={{ self }}
     >
       <p className="mt-1 break-words text-lg">
-        <ArtistLink artist={stats.artist ?? music.artist} />
+        {stats.creditOnly ? (
+          stats.artist
+        ) : (
+          <ArtistLink artist={stats.artist ?? music.artist} />
+        )}
       </p>
     </MusicPage>
   );
