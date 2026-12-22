@@ -1,23 +1,45 @@
 import { useEffect, useRef, useState } from "react";
 import { Disc3 } from "lucide-react";
 
-import { coverUrl } from "~/lib/format";
+import { coverUrl, mbid } from "~/lib/format";
+import { releaseGroupOf } from "~/lib/musicbrainz";
 
-/** Release artwork from the Cover Art Archive, or a quiet disc when there is none. */
+/**
+ * Release artwork from the Cover Art Archive. An edition without any borrows
+ * its release group's, and a quiet disc stands in when there is none at all.
+ */
 export function Cover({
   releaseMbId,
   size = 44,
+  exact = false,
 }: {
   releaseMbId?: string;
   size?: number;
+  /** Only this edition's own artwork, for telling editions apart. */
+  exact?: boolean;
 }) {
-  const src = coverUrl(releaseMbId, size > 120 ? 500 : 250);
-  const [failed, setFailed] = useState(false);
+  const pixels = size > 120 ? 500 : 250;
+  const own = coverUrl(releaseMbId, pixels);
+  // What to show once `own` has failed; no src is the disc.
+  const [fallback, setFallback] = useState<{ own: string; src?: string }>();
+  const src = own && fallback?.own === own ? fallback.src : own;
   const img = useRef<HTMLImageElement>(null);
+
+  const onError = () => {
+    const id = mbid(releaseMbId);
+    if (!own || !id) return;
+    setFallback({ own });
+    if (exact || src !== own) return;
+    void releaseGroupOf(id).then((group) => {
+      if (group)
+        setFallback({ own, src: coverUrl(group, pixels, "release-group") });
+    });
+  };
+
   // A 404 that lands before hydration never reaches onError.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the server-rendered image can fail early.
   useEffect(() => {
-    if (img.current?.complete && img.current.naturalWidth === 0)
-      setFailed(true);
+    if (img.current?.complete && img.current.naturalWidth === 0) onError();
   }, []);
 
   return (
@@ -26,14 +48,15 @@ export function Cover({
       style={{ width: size, height: size }}
     >
       <Disc3 aria-hidden className="size-1/2" />
-      {src && !failed && (
+      {src && (
         <img
+          key={src}
           ref={img}
           src={src}
           alt=""
           loading="lazy"
           decoding="async"
-          onError={() => setFailed(true)}
+          onError={onError}
           className="absolute inset-0 size-full object-cover"
         />
       )}

@@ -302,7 +302,12 @@ export function MusicBrainzField({
                   className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-teal-500/10 aria-selected:bg-teal-500/15"
                 >
                   {kind === "release" && (
-                    <Cover key={entity.id} releaseMbId={entity.id} size={36} />
+                    <Cover
+                      key={entity.id}
+                      releaseMbId={entity.id}
+                      size={36}
+                      exact
+                    />
                   )}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm">
