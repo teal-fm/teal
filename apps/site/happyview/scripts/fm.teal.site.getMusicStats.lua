@@ -36,7 +36,7 @@ local function compute(period, top, offset)
   local tracks, releases = {}, {}
   if not str(params.track) then
     tracks = db.raw(
-      [[SELECT mode() WITHIN GROUP (ORDER BY p.track) AS "trackName", max(p.artist) AS artist,
+      [[SELECT mode() WITHIN GROUP (ORDER BY p.track) AS "trackName", mode() WITHIN GROUP (ORDER BY p.artist) AS artist,
           max(p.release_mbid) AS "releaseMbId", count(*) AS plays, count(DISTINCT p.listener_id) AS listeners]]
         .. plays .. " GROUP BY lower(p.track) ORDER BY plays DESC, lower(p.track)" .. top,
       args

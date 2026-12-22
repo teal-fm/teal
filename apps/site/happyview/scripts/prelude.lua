@@ -228,10 +228,11 @@ local function album_rows(plays, borrow)
     ), credited AS (
       SELECT n.album, n.key, n.release_name, n.artist, n.plays, COALESCE(d.cover, n.mbid) AS cover, d.id,
         COALESCE(l.credit, o.label, d.lead_artist, n.artist) AS label,
-        l.credit IS NULL AND o.label IS NOT NULL AS pooled
+        l.credit IS NULL AND o.label IS NOT NULL AS pooled,
+        l.credit IS NULL AND NOT l.title_track AS loose
       FROM named n LEFT JOIN led d USING (album, key)
         LEFT JOIN leads l ON l.album = d.album AND l.lead = d.lead
-        LEFT JOIN pools o ON o.album = d.album
+        LEFT JOIN pools o ON o.album = d.album AND NOT l.title_track
     ), queued AS (
       INSERT INTO teal_releases (id)
       SELECT c.id FROM credited c
@@ -253,7 +254,8 @@ local MUSIC_MAX_AGE = 900
 -- The artists whose plays make up `artist`'s album `release`, as a JSON array
 -- of lowercase names, and who the album is by. `artist` is the album's artist
 -- or anyone on it. Someone only pooled into a compilation keeps to their own
--- plays: across every listener, one name can be many albums.
+-- plays: across every listener, one name can be many albums. A
+-- compilation only one listener's plays add up to gets everyone it could mean.
 local function album_of(artist, release)
   -- Built by hand on existing installations; without it this reads every play.
   local ready = db.raw([[SELECT 1 AS ok FROM pg_index
@@ -272,17 +274,23 @@ local function album_of(artist, release)
   local name = "lower(" .. bind(artist) .. ")"
   local album = db.raw(album_rows(plays, false) .. [[, wanted AS (
       SELECT COALESCE((SELECT lower(label) FROM credited WHERE key = ]] .. name .. [[ AND NOT pooled), ]] .. name .. [[) AS label
+    ), matched AS (
+      SELECT c.*, lower(c.label) = w.label OR c.key = ]] .. name .. [[ AS exact, w.label AS wanted
+      FROM credited c, wanted w
+    ), members AS (
+      SELECT * FROM matched WHERE exact
+        OR (loose AND wanted = 'various artists' AND NOT EXISTS (SELECT FROM matched WHERE exact))
     )
-    SELECT json_agg(c.key)::text AS members, count(*) AS count,
-      (array_agg(c.label ORDER BY c.plays DESC) FILTER (WHERE lower(c.label) = w.label))[1] AS artist,
-      bool_and(c.key <> w.label)::integer AS credit_only
-    FROM credited c, wanted w WHERE lower(c.label) = w.label OR c.key = ]] .. name, args)[1]
+    SELECT json_agg(key)::text AS members, count(*) AS count,
+      (array_agg(label ORDER BY plays DESC) FILTER (WHERE lower(label) = wanted))[1] AS artist,
+      bool_and(key <> wanted)::integer AS credit_only
+    FROM members]], args)[1]
   local found = {}
   if album and (tonumber(album.count) or 0) > 0 then
     found = {
       members = album.members,
       count = tonumber(album.count),
-      artist = str(album.artist),
+      artist = str(album.artist) or artist,
       creditOnly = tonumber(album.credit_only) == 1,
     }
   end
