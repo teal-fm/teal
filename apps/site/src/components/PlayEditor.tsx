@@ -34,6 +34,10 @@ const linkOf = (value?: string): MbLink | undefined => {
   return id ? { id } : undefined;
 };
 
+/** A text field's value when it's been edited; undefined leaves it as it is. */
+const changed = (value: string, before = "") =>
+  value === before ? undefined : value;
+
 /**
  * Edits or deletes one of the signed-in person's plays, including which
  * MusicBrainz recording, release and artists it's linked to. `onDone` gets
@@ -111,6 +115,16 @@ export function PlayEditor({
       await call("fm.teal.site.updatePlay", {
         uri: play.uri,
         ...edited,
+        // Sent only when changed, as an empty one removes it: `play` may
+        // predate a discriminant added since, from another tab, say.
+        trackDiscriminant: changed(
+          edited.trackDiscriminant,
+          play.trackDiscriminant,
+        ),
+        releaseDiscriminant: changed(
+          edited.releaseDiscriminant,
+          play.releaseDiscriminant,
+        ),
         artists: credits,
       });
       onDone({
