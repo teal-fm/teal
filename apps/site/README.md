@@ -76,9 +76,27 @@ the PDS reads `/oauth-client-metadata.json`.
 - `scripts/prelude.lua`: helpers shared by all of the above. `sync.ts`
   prepends it to each script, since the sandbox has no `require`.
 - [`watchdog.ts`](happyview/watchdog.ts) runs every five minutes as the
-  `happyview-watchdog` Railway Function. It checks the latest play in
-  `teal_play_facts` and restarts HappyView if indexing stalls. Deploy this file
-  separately in Railway whenever its query changes. `hv:sync` only updates
+  `happyview-watchdog` Railway Function. Keep it in HappyView’s US East region.
+  It checks the latest play in `teal_play_facts` and probes every endpoint for
+  recent Teal creations. It prefers Bluesky East, then West, then independent
+  providers, using WebSocket handshake time within each group. Refresh the
+  reviewed host list from [firehose.directory](https://firehose.directory/jetstreams.json)
+  when new operators are added. Only add sources trusted to supply play records.
+
+  After 15 minutes without progress across two checks, it checks replay from
+  five minutes before the last play (or the saved cursor if earlier). It changes
+  HappyView’s `JETSTREAM_URL` through Railway or restarts the current service
+  if it is the only suitable Bluesky source. If no server can replay, it leaves
+  the cursor alone. Check the logs promptly because HappyView skips cursors
+  older than 72 hours. Three consecutive checks with a healthier preferred
+  region allow a return. Changes have a 30-minute cooldown.
+
+  The Function needs `DATABASE_URL`, `HAPPYVIEW_SERVICE_ID`, and a production
+  `RAILWAY_PROJECT_TOKEN` with variable update and restart access. Railway
+  provides the project and environment IDs. Override the intervals with
+  `STALE_MINUTES` and `COOLDOWN_MINUTES`. Test with
+  `bun test happyview/watchdog.test.ts` from this directory. Deploy only
+  `watchdog.ts` to the Railway Function separately. `hv:sync` only updates
   HappyView's scripts and lexicons.
 
 Fresh installations create the schema on first use. Before syncing these
