@@ -21,8 +21,6 @@ export interface MbLink {
 
 /** Results to offer before anything is typed, like the releases a recording is on. */
 export interface MbSuggestion {
-  /** Changes whenever the suggestions would; a new key reloads them. */
-  key: string;
   label: string;
   load: (signal: AbortSignal) => Promise<MbEntity[]>;
 }
@@ -95,14 +93,15 @@ export function MusicBrainzField({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [typed, setTyped] = useState(false);
+  /** The suggestion as the search opened. Linking another field changes it, which mustn't replace results on show. */
+  const [offered, setOffered] = useState<MbSuggestion>();
   const [status, setStatus] = useState<Status>({ state: "idle" });
   const [active, setActive] = useState(-1);
 
-  const suggestionKey = suggestion?.key;
   useEffect(() => {
     if (!open) return;
     const text = query.trim();
-    const offer = !typed && suggestion;
+    const offer = !typed && offered;
     if (!offer && text.length < 2) {
       setStatus({ state: "idle" });
       return;
@@ -141,13 +140,12 @@ export function MusicBrainzField({
       clearTimeout(timer);
       controller.abort();
     };
-    // The suggestion's key stands in for its identity.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, query, typed, kind, suggestionKey]);
+  }, [open, query, typed, kind, offered]);
 
   function start() {
     setQuery(seed);
     setTyped(false);
+    setOffered(suggestion);
     setStatus({ state: "idle" });
     setOpen(true);
     requestAnimationFrame(() => input.current?.select());
