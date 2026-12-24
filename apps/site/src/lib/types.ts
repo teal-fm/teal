@@ -97,6 +97,8 @@ export interface ActorStats {
 
 /** Listens per hour, day, month or year of a range, in the viewer's time zone. */
 export interface ActorHistory {
+  since?: string;
+  until?: string;
   unit: "hour" | "day" | "month" | "year";
   /** Calendar days in the range, up to today. */
   days: number;

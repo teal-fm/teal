@@ -73,28 +73,38 @@ export const Route = createFileRoute("/profile_/$handle/library")({
 
 /**
  * Loads something in the browser whenever `key` changes, and only once
- * `enabled`. What came back for another key is never returned.
+ * `enabled`. What came back for another key is never returned. A new `version`
+ * loads it again, showing what there is until then.
  */
-function useLoaded<T>(key: string, load: () => Promise<T>, enabled = true) {
-  const [state, setState] = useState<{ key: string; data?: T }>();
-  const settled = state?.key === key;
+function useLoaded<T>(
+  key: string,
+  load: () => Promise<T>,
+  { enabled = true, version = 0 } = {},
+) {
+  const [state, setState] = useState<{
+    key: string;
+    version: number;
+    data?: T;
+  }>();
+  const known = state?.key === key ? state : undefined;
+  const settled = known?.version === version;
 
   useEffect(() => {
     if (!enabled || settled) return;
     let current = true;
     load().then(
-      (data) => current && setState({ key, data }),
-      () => current && setState({ key }),
+      (data) => current && setState({ key, version, data }),
+      () => current && setState({ key, version }),
     );
 
     return () => {
       current = false;
     };
-  }, [key, enabled, settled]);
+  }, [key, version, enabled, settled]);
 
   return {
-    data: settled ? state.data : undefined,
-    failed: settled && state.data === undefined,
+    data: known?.data,
+    failed: settled && known.data === undefined,
     retry: () => setState(undefined),
   };
 }
@@ -153,18 +163,28 @@ function LibraryPage() {
   const range = { did, ...(error ? {} : playTimesOf(days)) };
   const key = `${did} ${range.since} ${range.until}`;
 
+  // Editing a listen can change every figure and ranking. The list itself
+  // already shows the edit.
+  const [edits, setEdits] = useState(0);
+  const counted = { enabled: !error, version: edits };
+  const fresh = edits > 0 || undefined;
   const history = useLoaded(
     key,
-    () => getActorHistory({ data: { ...range, timeZone: localTimeZone() } }),
-    !error,
+    () =>
+      getActorHistory({
+        data: { ...range, timeZone: localTimeZone(), fresh },
+      }),
+    counted,
   );
   // Has the counts and the top of all three rankings, so tabs switch at once.
-  const stats = useLoaded(key, () => getLibraryStats({ data: range }), !error);
-  const listens = useLoaded(
+  const stats = useLoaded(
     key,
-    () => getPlays({ data: range }),
-    !error && tab === "listens",
+    () => getLibraryStats({ data: { ...range, fresh } }),
+    counted,
   );
+  const listens = useLoaded(key, () => getPlays({ data: range }), {
+    enabled: !error && tab === "listens",
+  });
 
   const plays = history.data?.plays ?? stats.data?.plays;
   const perDay =
@@ -295,6 +315,7 @@ function LibraryPage() {
                       filter={range}
                       empty="No listens in this date range."
                       byDay
+                      onEdit={() => setEdits((n) => n + 1)}
                     />
                   ) : (
                     <Pending what="the listens" {...listens} />

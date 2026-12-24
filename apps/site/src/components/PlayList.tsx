@@ -153,6 +153,7 @@ export function PlayList({
   filter,
   showPeople,
   byDay,
+  onEdit,
   empty = "No listens yet.",
 }: {
   initial: PlaysWithProfiles;
@@ -160,6 +161,8 @@ export function PlayList({
   showPeople?: boolean;
   /** Puts the plays under a heading for each of the viewer's local days. Only for lists the browser loads. */
   byDay?: boolean;
+  /** Called once a play has been edited or deleted. */
+  onEdit?: () => void;
   empty?: string;
 }) {
   const [pages, setPages] = useState([initial]);
@@ -232,7 +235,10 @@ export function PlayList({
                 play={play}
                 profiles={profiles}
                 showTime={byDay}
-                onChange={(next) => change(play.uri, next)}
+                onChange={(next) => {
+                  change(play.uri, next);
+                  onEdit?.();
+                }}
               />
             ))}
           </ul>

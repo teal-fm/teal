@@ -71,14 +71,19 @@ export function LibraryRanking({
   /** How long the ranking is; unknown from an older HappyView script. */
   total?: number;
 }) {
+  const hasMore = (page: number, loaded: number) =>
+    page === LIBRARY_PAGE && (total === undefined || loaded < total);
   const [items, setItems] = useState<Item[]>(first[kind]);
-  const [more, setMore] = useState(
-    total === undefined
-      ? first[kind].length === LIBRARY_PAGE
-      : first[kind].length < total,
-  );
+  const [more, setMore] = useState(hasMore(items.length, items.length));
+  const [source, setSource] = useState(first);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+  // An edited listen brings a new first page.
+  if (source !== first) {
+    setSource(first);
+    setItems(first[kind]);
+    setMore(hasMore(first[kind].length, first[kind].length));
+  }
   const most = items[0]?.plays ?? 1;
 
   async function loadMore() {
@@ -92,7 +97,7 @@ export function LibraryRanking({
       // New listens can push an entry onto the next page as well.
       const known = new Set(items.map(keyOf));
       setItems([...items, ...next.filter((item) => !known.has(keyOf(item)))]);
-      setMore(next.length === LIBRARY_PAGE);
+      setMore(hasMore(next.length, items.length + next.length));
     } catch {
       setError(true);
     } finally {

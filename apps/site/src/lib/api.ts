@@ -209,19 +209,22 @@ const resolveReleases = () =>
   happyviewInBackground("fm.teal.site.resolveReleases", {});
 
 /** Someone's top music. */
-async function actorStats(params: {
-  did: string;
-  period: Period;
-  since?: string;
-  until?: string;
-  only?: Ranking;
-  limit?: number;
-  offset?: number;
-}): Promise<ActorStats> {
+async function actorStats(
+  params: {
+    did: string;
+    period: Period;
+    since?: string;
+    until?: string;
+    only?: Ranking;
+    limit?: number;
+    offset?: number;
+  },
+  ttl = 60,
+): Promise<ActorStats> {
   const raw = await happyview<ActorStats>(
     "fm.teal.site.getActorStats",
     params,
-    60,
+    ttl,
   );
   if (raw.pendingReleases) resolveReleases();
 
@@ -296,18 +299,18 @@ export const getLibraryProfile = createServerFn({ method: "GET" })
     } satisfies Profile;
   });
 
+/** `fresh` skips the cache, for right after the visitor edited a listen. */
+type LibraryQuery = LibraryRange & { fresh?: boolean };
+
 /** How many artists, albums and tracks a range has, and the top of each ranking. */
 export const getLibraryStats = createServerFn({ method: "GET" })
-  .validator((data: LibraryRange) => validLibraryRange(data))
-  .handler(async ({ data: { did, since, until } }) =>
+  .validator((data: LibraryQuery) => validLibraryRange(data))
+  .handler(async ({ data: { did, since, until, fresh } }) =>
     checkRange(
-      await actorStats({
-        did,
-        period: "all",
-        since,
-        until,
-        limit: LIBRARY_PAGE,
-      }),
+      await actorStats(
+        { did, period: "all", since, until, limit: LIBRARY_PAGE },
+        fresh ? 0 : 60,
+      ),
       { since, until },
     ),
   );
@@ -341,15 +344,16 @@ export const getMoreLibraryStats = createServerFn({ method: "GET" })
 
 /** A range's listens over time, for its chart. */
 export const getActorHistory = createServerFn({ method: "GET" })
-  .validator((data: LibraryRange & { timeZone: string }) =>
+  .validator((data: LibraryQuery & { timeZone: string }) =>
     validLibraryRange(data),
   )
-  .handler(async ({ data: { did, since, until, timeZone } }) => {
+  .handler(async ({ data: { did, since, until, timeZone, fresh } }) => {
     const history = await happyview<ActorHistory>(
       "fm.teal.site.getActorHistory",
       { did, since, until, timeZone },
-      60,
+      fresh ? 0 : 60,
     );
+    checkRange(history, { since, until });
 
     return { ...history, buckets: list(history.buckets) };
   });
