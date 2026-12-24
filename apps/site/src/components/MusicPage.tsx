@@ -1,13 +1,12 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
-import { getMoreMusicStats, getPlays, type MusicPageData } from "~/lib/api";
+import { getMoreMusicStats, type MusicPageData } from "~/lib/api";
 import { useAuth } from "~/lib/auth";
 import type { Preset } from "~/lib/dateRange";
 import { plural } from "~/lib/format";
 import { PERIOD_LABELS, type Period } from "~/lib/types";
 import { Card } from "./Card";
 import { Cover } from "./Cover";
-import { FilterTabs } from "./FilterTabs";
 import { Header } from "./Header";
 import { LibraryLink } from "./MusicLinks";
 import { PeriodTabs } from "./PeriodTabs";
@@ -29,43 +28,25 @@ const MUSIC_PERIODS: Period[] = ["week", "month", "year", "all"];
 export function MusicPage({
   data: { music, stats, plays, profiles: _profiles },
   title,
-  filter,
   children,
 }: {
   data: MusicPageData;
   title: string;
-  filter?: {
-    self?: boolean;
-  };
   /** Under the title, such as who a track is by. */
   children?: ReactNode;
 }) {
   const { auth } = useAuth();
   const currentUserDid = auth.status === "signed-in" ? auth.did : undefined;
-  const { artist, track, release } = music;
-  const filterKey = JSON.stringify([artist, track, release, currentUserDid]);
-  const [selfPage, setSelfPage] = useState<{
-    key: string;
-    page: MusicPageData["plays"];
-  } | null>();
   const [profiles, setProfiles] = useState(_profiles);
-
-  // when filtered to self, refetch page of plays filtered to current user dId
-  useEffect(() => {
-    if (!filter?.self || !currentUserDid) {
-      setSelfPage(null);
-      return;
-    }
-    getPlays({ data: { artist, track, release, did: currentUserDid } }).then(
-      (page) => setSelfPage({ key: filterKey, page }),
-    );
-  }, [currentUserDid, filter?.self, filterKey, artist, release, track]);
-
   const { period } = stats;
   const isTrack = music.track !== undefined;
   const isArtist = !isTrack && music.release === undefined;
-  const ownPlays =
-    filter?.self && selfPage?.key === filterKey ? selfPage.page : undefined;
+  const library = currentUserDid && {
+    handle: currentUserDid,
+    // An album may be credited to someone other than the track artist.
+    music: { ...music, artist: stats.artist ?? music.artist },
+    search: { range: LIBRARY_RANGES[period] },
+  };
 
   return (
     <>
@@ -82,14 +63,10 @@ export function MusicPage({
               {title}
             </h1>
             {children}
-            {currentUserDid && (
+            {library && (
               <p className="mt-2">
                 <LibraryLink
-                  handle={currentUserDid}
-                  // By the name the page found it under, which for an album is
-                  // who it's by.
-                  music={{ ...music, artist: stats.artist ?? artist }}
-                  search={{ range: LIBRARY_RANGES[period] }}
+                  {...library}
                   className="text-sm font-medium text-teal-700 hover:underline dark:text-teal-300"
                 >
                   View in your library
@@ -164,20 +141,20 @@ export function MusicPage({
                 : "min-w-0 md:col-span-2 lg:col-span-full"
             }
           >
-            <Card title="Recent listens">
-              <div className="flex self-end">
-                {currentUserDid && (
-                  <FilterTabs isLoading={selfPage === undefined} />
-                )}
-              </div>
-              <PlayList
-                initial={ownPlays ?? plays}
-                filter={{
-                  ...music,
-                  ...(ownPlays ? { did: currentUserDid } : {}),
-                }}
-                showPeople
-              />
+            <Card
+              title="Recent listens"
+              action={
+                library && (
+                  <LibraryLink
+                    {...library}
+                    className="rounded-full bg-black/5 px-4 py-2 text-sm transition-colors hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10"
+                  >
+                    Me
+                  </LibraryLink>
+                )
+              }
+            >
+              <PlayList initial={plays} filter={music} showPeople />
             </Card>
           </div>
         </div>
@@ -189,12 +166,10 @@ export function MusicPage({
 /** Shared by the three routes: ?period=, all time unless it says otherwise. */
 export function musicSearch(search: Record<string, unknown>): {
   period?: Period;
-  self?: boolean;
 } {
   const period = MUSIC_PERIODS.find((known) => known === search.period);
 
   return {
     period: period && period !== "all" ? period : undefined,
-    self: search.self === true || search.self === "true" ? true : undefined,
   };
 }

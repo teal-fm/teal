@@ -8,7 +8,6 @@ export const Route = createFileRoute("/album/$artist/$album")({
   validateSearch: musicSearch,
   loaderDeps: ({ search }) => ({
     period: search.period ?? "all",
-    self: search.self,
   }),
   loader: ({ params, deps }) =>
     getMusicPage({
@@ -28,15 +27,10 @@ export const Route = createFileRoute("/album/$artist/$album")({
 
 function AlbumPage() {
   const data = Route.useLoaderData();
-  const { self } = Route.useSearch();
   const { music, stats } = data;
 
   return (
-    <MusicPage
-      data={data}
-      title={stats.releaseName ?? music.release ?? ""}
-      filter={{ self }}
-    >
+    <MusicPage data={data} title={stats.releaseName ?? music.release ?? ""}>
       <p className="mt-1 break-words text-lg">
         {stats.creditOnly ? (
           stats.artist

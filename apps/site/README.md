@@ -209,7 +209,7 @@ changes how it fills `teal_play_facts`, backfill again to rebuild existing rows.
   `/artist/$artist`, `/album/$artist/$album` or `/track/$artist/$track`.
   Tracks opened from an album count only that album (`?album=…`) until
   you choose Show all. Signed-in visitors can also open their own history
-  from the corresponding public music page. To check counts against local
+  with Me beside Recent listens or View in your library under the title. To check counts against local
   HappyView, see `happyview/library.test.ts`.
 - `/artist/$artist`, `/track/$artist/$track`, `/album/$artist/$album`: who
   listens to it most, its top tracks and albums, and its latest listens. Music
