@@ -1,7 +1,7 @@
 {
   "lexicon": 1,
   "id": "fm.teal.site.getActorStats",
-  "description": "One account's play counts and top artists, tracks and releases for a period.",
+  "description": "One account's play counts and top artists, tracks and releases for a period or a range of time.",
   "defs": {
     "main": {
       "type": "query",
@@ -14,6 +14,21 @@
             "type": "string",
             "knownValues": ["day", "week", "month", "year", "all"],
             "default": "month"
+          },
+          "since": {
+            "type": "string",
+            "format": "datetime",
+            "description": "Only plays from this time on, whatever the period. UTC to the second: YYYY-MM-DDTHH:MM:SSZ."
+          },
+          "until": {
+            "type": "string",
+            "format": "datetime",
+            "description": "Only plays before this time, whatever the period. Same format as since."
+          },
+          "only": {
+            "type": "string",
+            "enum": ["artists", "tracks", "releases"],
+            "description": "Work out just this ranking, for paging it. Leaves out the counts."
           },
           "limit": {
             "type": "integer",
@@ -45,10 +60,12 @@
           "properties": {
             "did": { "type": "string", "format": "did" },
             "period": { "type": "string" },
+            "since": { "type": "string", "format": "datetime" },
+            "until": { "type": "string", "format": "datetime" },
             "totalPlays": { "type": "integer" },
             "totalArtists": {
               "type": "integer",
-              "description": "Entries in the all-time ranking, as are totalTracks and totalReleases. May lag totalPlays by a few minutes. Absent when offset is set."
+              "description": "Entries in the all-time ranking, as are totalTracks and totalReleases. May lag totalPlays by a few minutes. Absent when offset, since or until is set."
             },
             "totalTracks": { "type": "integer" },
             "totalReleases": { "type": "integer" },

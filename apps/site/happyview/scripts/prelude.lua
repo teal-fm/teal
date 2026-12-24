@@ -526,3 +526,28 @@ local function mbid_input(value, what)
   if not string.match(value, UUID) then error(what, 0) end
   return "mbid:" .. value
 end
+
+-- Unix seconds from a query's since or until. Only the exact format iso()
+-- writes will do: a bound read loosely, or skipped, would quietly return the
+-- wrong plays.
+local function time_bound(value)
+  local seconds = type(value) == "string" and parse_time(value, true)
+  if seconds and iso(seconds) == value then return seconds end
+  return nil
+end
+
+-- The SQL for a query's optional since and until, or nil and a refusal. Answers
+-- repeat both, so the site can tell that a script older than them ignored them.
+local function range_filter(query, bind)
+  local sql = ""
+  for name, comparison in pairs({ since = ">=", ["until"] = "<" }) do
+    if query[name] ~= nil then
+      local seconds = time_bound(query[name])
+      if not seconds then
+        return nil, refuse("InvalidRequest", name .. " must be a UTC time like 2026-01-31T00:00:00Z.")
+      end
+      sql = sql .. " AND p.played_at " .. comparison .. " " .. bind(seconds)
+    end
+  end
+  return sql
+end

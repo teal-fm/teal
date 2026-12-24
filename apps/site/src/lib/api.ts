@@ -8,6 +8,7 @@ import { getProfiles, resolveActor } from "./server/identity";
 import { getRecord } from "./server/records";
 import { getNowPlaying } from "./server/status";
 import type {
+  ActorHistory,
   ActorStats,
   Leaderboard,
   Music,
@@ -31,18 +32,37 @@ export interface PlaysWithProfiles extends PlaysPage {
 /** Whose plays, and of what; everyone's plays of everything when empty. */
 export interface PlaysFilter extends Partial<Music> {
   did?: string;
+  /** Played at this UTC time or later, as YYYY-MM-DDTHH:MM:SSZ. */
+  since?: string;
+  /** Played before this UTC time. */
+  until?: string;
+}
+
+/**
+ * HappyView scripts older than this site ignore since and until. Without this,
+ * their all-time numbers would pass for the range's.
+ */
+function checkRange<T extends { since?: string; until?: string }>(
+  answer: T,
+  { since, until }: { since?: string; until?: string },
+) {
+  if (answer.since !== since || answer.until !== until)
+    throw new Error("HappyView answered for a different range");
+
+  return answer;
 }
 
 async function playsPage(
-  { did, artist, track, release }: PlaysFilter,
+  { did, artist, track, release, since, until }: PlaysFilter,
   cursor: string | undefined,
   limit: number,
 ) {
   const page = await happyview<PlaysPage>(
     "fm.teal.site.getPlays",
-    { did, artist, track, release, cursor, limit },
+    { did, artist, track, release, since, until, cursor, limit },
     cursor ? 0 : 15,
   );
+  checkRange(page, { since, until });
   const plays = list(page.plays).map((play) => ({
     ...play,
     artists: list(play.artists),
@@ -192,6 +212,9 @@ const resolveReleases = () =>
 async function actorStats(params: {
   did: string;
   period: Period;
+  since?: string;
+  until?: string;
+  only?: Ranking;
   limit?: number;
   offset?: number;
 }): Promise<ActorStats> {
@@ -216,14 +239,15 @@ export const getProfilePage = createServerFn({ method: "GET" })
     const doc = await resolveActor(data.actor);
     if (!doc) throw notFound();
 
-    const [profiles, stats, plays, nowPlaying, topListener] =
-      await Promise.all([
+    const [profiles, stats, plays, nowPlaying, topListener] = await Promise.all(
+      [
         getProfiles([doc.did]),
         actorStats({ did: doc.did, period: data.period }),
         playsPage({ did: doc.did }, undefined, 30),
         getNowPlaying(doc.did),
         topListenerArtists(doc.did, 3),
-      ]);
+      ],
+    );
     const profile: Profile = {
       ...profiles[doc.did],
       did: doc.did,
@@ -237,6 +261,97 @@ export const getProfilePage = createServerFn({ method: "GET" })
       nowPlaying: nowPlaying ?? null,
       topListener: topListener ?? null,
     };
+  });
+
+/** Whose library, and between which UTC times; all of it when both are left out. */
+export interface LibraryRange {
+  did: string;
+  since?: string;
+  until?: string;
+}
+
+export type Ranking = "artists" | "tracks" | "releases";
+
+/** How many entries of each ranking a library page loads at a time. */
+export const LIBRARY_PAGE = 50;
+
+function validLibraryRange<T extends LibraryRange>(data: T) {
+  if (typeof data?.did !== "string" || !data.did.startsWith("did:"))
+    throw new Error("did is required");
+
+  return data;
+}
+
+export const getLibraryProfile = createServerFn({ method: "GET" })
+  .validator((data: { actor: string }) => data)
+  .handler(async ({ data }) => {
+    const doc = await resolveActor(data.actor);
+    if (!doc) throw notFound();
+    const profiles = await getProfiles([doc.did]);
+
+    return {
+      ...profiles[doc.did],
+      did: doc.did,
+      handle: doc.handle,
+    } satisfies Profile;
+  });
+
+/** How many artists, albums and tracks a range has, and the top of each ranking. */
+export const getLibraryStats = createServerFn({ method: "GET" })
+  .validator((data: LibraryRange) => validLibraryRange(data))
+  .handler(async ({ data: { did, since, until } }) =>
+    checkRange(
+      await actorStats({
+        did,
+        period: "all",
+        since,
+        until,
+        limit: LIBRARY_PAGE,
+      }),
+      { since, until },
+    ),
+  );
+
+/** The next page of one of those rankings. */
+export const getMoreLibraryStats = createServerFn({ method: "GET" })
+  .validator((data: LibraryRange & { only: Ranking; offset: number }) => {
+    if (
+      !Number.isInteger(data?.offset) ||
+      data.offset < 0 ||
+      data.offset > 1_000_000
+    )
+      throw new Error("offset is invalid");
+
+    return validLibraryRange(data);
+  })
+  .handler(async ({ data: { did, since, until, only, offset } }) =>
+    checkRange(
+      await actorStats({
+        did,
+        period: "all",
+        since,
+        until,
+        only,
+        offset,
+        limit: LIBRARY_PAGE,
+      }),
+      { since, until },
+    ),
+  );
+
+/** A range's listens over time, for its chart. */
+export const getActorHistory = createServerFn({ method: "GET" })
+  .validator((data: LibraryRange & { timeZone: string }) =>
+    validLibraryRange(data),
+  )
+  .handler(async ({ data: { did, since, until, timeZone } }) => {
+    const history = await happyview<ActorHistory>(
+      "fm.teal.site.getActorHistory",
+      { did, since, until, timeZone },
+      60,
+    );
+
+    return { ...history, buckets: list(history.buckets) };
   });
 
 export const getMoreActorStats = createServerFn({ method: "GET" })

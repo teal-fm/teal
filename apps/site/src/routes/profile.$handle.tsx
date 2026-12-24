@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ChartNoAxesColumn } from "lucide-react";
 
 import { Avatar } from "~/components/Avatar";
 import { Card } from "~/components/Card";
@@ -14,7 +15,7 @@ import {
 import { TopListenerBadges } from "~/components/TopListenerBadges";
 import { YearInMusicLink } from "~/components/YearInMusic";
 import { getMoreActorStats, getProfilePage } from "~/lib/api";
-import { displayName, listenedTo } from "~/lib/format";
+import { displayName, listenedTo, profilePath } from "~/lib/format";
 import { ActorStats, PERIOD_LABELS, periodOf, type Period } from "~/lib/types";
 
 const PROFILE_PERIODS: Period[] = ["week", "month", "year", "all"];
@@ -86,6 +87,16 @@ function ProfilePage() {
               did={profile.did}
               initial={nowPlaying}
             />
+            <div>
+              <Link
+                to="/profile/$handle/library"
+                params={{ handle: profilePath(profile, profile.did) }}
+                className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-teal-500/30 bg-teal-500/10 py-1 pl-2.5 pr-3 text-sm font-medium text-teal-800 transition-colors hover:bg-teal-500/20 dark:text-teal-200"
+              >
+                <ChartNoAxesColumn aria-hidden className="size-3.5 shrink-0" />
+                Library by date
+              </Link>
+            </div>
             <YearInMusicLink did={profile.did} handle={profile.handle} />
           </div>
         </div>
@@ -136,7 +147,18 @@ function ProfilePage() {
         </div>
 
         <div className="mt-4">
-          <Card title="Listens">
+          <Card
+            title="Listens"
+            action={
+              <Link
+                to="/profile/$handle/library"
+                params={{ handle: profilePath(profile, profile.did) }}
+                className="text-sm font-medium text-teal-700 hover:underline dark:text-teal-300"
+              >
+                Browse by date
+              </Link>
+            }
+          >
             <PlayList initial={plays} filter={{ did: profile.did }} />
           </Card>
         </div>

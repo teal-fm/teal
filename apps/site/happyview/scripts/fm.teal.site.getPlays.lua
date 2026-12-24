@@ -20,6 +20,9 @@ function handle()
     sql = sql .. " AND p.listener_id = (SELECT id FROM teal_listeners WHERE did = " .. bind(actor) .. ")"
   end
   sql = sql .. music_filter(params, bind)
+  local range, refused = range_filter(params, bind)
+  if not range then return refused end
+  sql = sql .. range
 
   local cursor = str(params.cursor)
   if cursor then
@@ -46,6 +49,8 @@ function handle()
 
   local last = rows[#rows]
   return {
+    since = params.since,
+    ["until"] = params["until"],
     plays = toarray(plays),
     cursor = (#rows == limit and last) and (iso(tonumber(last.played_at)) .. "|" .. last.rkey) or nil,
   }

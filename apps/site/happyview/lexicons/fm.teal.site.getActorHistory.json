@@ -1,0 +1,109 @@
+{
+  "lexicon": 1,
+  "id": "fm.teal.site.getActorHistory",
+  "description": "How many listens one account has per hour, day, month or year of a range of time, oldest first and including the empty ones.",
+  "defs": {
+    "main": {
+      "type": "query",
+      "parameters": {
+        "type": "params",
+        "required": [
+          "did",
+          "timeZone"
+        ],
+        "properties": {
+          "did": {
+            "type": "string",
+            "format": "did"
+          },
+          "since": {
+            "type": "string",
+            "format": "datetime",
+            "description": "From this time on; from the first play when absent. UTC to the second: YYYY-MM-DDTHH:MM:SSZ."
+          },
+          "until": {
+            "type": "string",
+            "format": "datetime",
+            "description": "Before this time; up to now when absent. Same format as since."
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "IANA name of the time zone the hours, days, months and years are in."
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "did",
+            "timeZone",
+            "unit",
+            "days",
+            "plays",
+            "buckets"
+          ],
+          "properties": {
+            "did": {
+              "type": "string",
+              "format": "did"
+            },
+            "since": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "until": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "timeZone": {
+              "type": "string"
+            },
+            "unit": {
+              "type": "string",
+              "knownValues": [
+                "hour",
+                "day",
+                "month",
+                "year"
+              ],
+              "description": "Picked from the length of the range."
+            },
+            "days": {
+              "type": "integer",
+              "description": "Calendar days in the range, up to today."
+            },
+            "plays": {
+              "type": "integer",
+              "description": "The sum of the buckets."
+            },
+            "buckets": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "#bucket"
+              }
+            }
+          }
+        }
+      }
+    },
+    "bucket": {
+      "type": "object",
+      "required": [
+        "start",
+        "plays"
+      ],
+      "properties": {
+        "start": {
+          "type": "string",
+          "description": "Local time, as long as the unit needs: 2026, 2026-05, 2026-05-01 or 2026-05-01T14."
+        },
+        "plays": {
+          "type": "integer"
+        }
+      }
+    }
+  }
+}

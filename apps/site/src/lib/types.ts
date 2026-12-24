@@ -76,6 +76,9 @@ export interface Leaderboard {
 export interface ActorStats {
   did: string;
   period: Period;
+  /** The range asked for, which an older HappyView script ignores and leaves out. */
+  since?: string;
+  until?: string;
   totalPlays: number;
   /** How long each all-time ranking is. Only on the first page, and not from an older HappyView script. */
   totalArtists?: number;
@@ -90,6 +93,16 @@ export interface ActorStats {
   tracks: TrackStat[];
   releases: ReleaseStat[];
   pendingReleases?: boolean;
+}
+
+/** Listens per hour, day, month or year of a range, in the viewer's time zone. */
+export interface ActorHistory {
+  unit: "hour" | "day" | "month" | "year";
+  /** Calendar days in the range, up to today. */
+  days: number;
+  plays: number;
+  /** Oldest first, empty ones included. `start` is 2026, 2026-05, 2026-05-01 or 2026-05-01T14. */
+  buckets: { start: string; plays: number }[];
 }
 
 /** An artist someone is the all-time #1 listener of. */
@@ -142,6 +155,9 @@ export interface MusicStats {
 export interface PlaysPage {
   plays: Play[];
   cursor?: string;
+  /** The range asked for, which an older HappyView script ignores and leaves out. */
+  since?: string;
+  until?: string;
 }
 
 /** Who someone is, as Bluesky (or failing that, their DID document) knows them. */
