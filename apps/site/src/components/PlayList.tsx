@@ -7,6 +7,8 @@ import { useOwns } from "~/lib/auth";
 import {
   displayName,
   formatDateTime,
+  formatDay,
+  formatTime,
   profilePath,
   timeAgo,
 } from "~/lib/format";
@@ -66,10 +68,13 @@ export function PlayRow({
   profiles,
   className = "",
   onChange,
+  showTime,
 }: {
   play: Play;
   profiles?: Profiles;
   className?: string;
+  /** Shows the time of day instead of how long ago, for lists under a day. */
+  showTime?: boolean;
   /** Called with the edited play, or null once it's deleted. */
   onChange?: (play: Play | null) => void;
 }) {
@@ -131,7 +136,9 @@ export function PlayRow({
               }
               suppressHydrationWarning
             >
-              {timeAgo(play.playedTime)}
+              {showTime && play.playedTime
+                ? formatTime(play.playedTime)
+                : timeAgo(play.playedTime)}
             </time>
           </Link>
         </div>
@@ -145,10 +152,18 @@ export function PlayList({
   initial,
   filter,
   showPeople,
+  byDay,
+  onEdit,
+  empty = "No listens yet.",
 }: {
   initial: PlaysWithProfiles;
   filter?: PlaysFilter;
   showPeople?: boolean;
+  /** Puts the plays under a heading for each of the viewer's local days. Only for lists the browser loads. */
+  byDay?: boolean;
+  /** Called once a play has been edited or deleted. */
+  onEdit?: () => void;
+  empty?: string;
 }) {
   const [pages, setPages] = useState([initial]);
   const [source, setSource] = useState(initial);
@@ -192,20 +207,43 @@ export function PlayList({
       })),
     );
 
-  if (plays.length === 0) return <Empty>No listens yet.</Empty>;
+  // Newest first already, so each day's plays are next to each other.
+  const groups: [string, Play[]][] = byDay ? [] : [["", plays]];
+  if (byDay)
+    for (const play of plays) {
+      const day = formatDay(play.playedTime);
+      const group = groups.at(-1);
+      if (group?.[0] === day) group[1].push(play);
+      else groups.push([day, [play]]);
+    }
+
+  if (plays.length === 0) return <Empty>{empty}</Empty>;
 
   return (
     <>
-      <ul className="divide-y divide-neutral-400/15">
-        {plays.map((play) => (
-          <PlayRow
-            key={play.uri}
-            play={play}
-            profiles={profiles}
-            onChange={(next) => change(play.uri, next)}
-          />
-        ))}
-      </ul>
+      {groups.map(([day, plays]) => (
+        <section key={day} className="not-first:mt-5">
+          {day && (
+            <h4 className="border-b border-neutral-400/15 pb-1.5 text-sm font-semibold">
+              {day}
+            </h4>
+          )}
+          <ul className="divide-y divide-neutral-400/15">
+            {plays.map((play) => (
+              <PlayRow
+                key={play.uri}
+                play={play}
+                profiles={profiles}
+                showTime={byDay}
+                onChange={(next) => {
+                  change(play.uri, next);
+                  onEdit?.();
+                }}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
       {last.cursor && (
         <button
           type="button"

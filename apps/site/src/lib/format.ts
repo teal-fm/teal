@@ -31,6 +31,17 @@ export function listenedTo(
   return `${listened} to ${keep(plural(artists, "artist"))}, ${keep(plural(albums, "album"))} and ${keep(plural(tracks, "track"))}`;
 }
 
+/** Round numbers from 0 for a count axis, at most five of them. */
+export function ticksFor(max: number) {
+  const rough = Math.max(1, max / 4);
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 5, 10].map((n) => n * power).find((n) => n >= rough) ?? 1;
+  const ticks = [];
+  for (let tick = 0; tick <= max; tick += step) ticks.push(tick);
+
+  return ticks;
+}
+
 /** A MusicBrainz ID, which plays write bare or as `mbid:<uuid>`; undefined when it isn't one. */
 export function mbid(value?: string) {
   const id = value?.replace(/^mbid:/, "");
@@ -90,6 +101,17 @@ export const FULL_DATE: Intl.DateTimeFormatOptions = {
 
 export function formatDateTime(iso: string) {
   return new Date(iso).toLocaleString(undefined, FULL_DATE);
+}
+
+/** "Sunday, May 3, 2026", in the local time zone. */
+export function formatDay(iso?: string) {
+  return iso
+    ? new Date(iso).toLocaleDateString("en", { dateStyle: "full" })
+    : "Unknown day";
+}
+
+export function formatTime(iso: string) {
+  return new Date(iso).toLocaleTimeString(undefined, { timeStyle: "short" });
 }
 
 export function timeAgo(iso?: string) {

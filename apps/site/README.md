@@ -73,6 +73,10 @@ the PDS reads `/oauth-client-metadata.json`.
   listener in `teal_top_listeners`, rebuilt from all plays at most daily.
   A transaction lock keeps slow refreshes from running overlapping scans
   and spilling multiple copies of the leaderboard to disk.
+- `scripts/fm.teal.site.getActorHistory.lua`: someone's listens per hour, day,
+  month or year of a range, for the library's chart. Postgres's own time zone
+  data decides where local days start. Its Debian image lacks some old names
+  browsers still use (`Asia/Calcutta`), which `src/lib/dateRange.ts` translates.
 - `scripts/fm.teal.site.updatePlay.lua`, `scripts/fm.teal.site.deletePlay.lua`:
   the procedures behind editing and deleting your own listens.
 - `scripts/fm.teal.site.createPlays.lua`: the procedure behind adding them by
@@ -188,6 +192,19 @@ changes how it fills `teal_play_facts`, backfill again to rebuild existing rows.
   then the rest behind "View all", with a tally first past ten. Only artists
   with at least three listeners count, and a tie goes to whoever listened
   first (as in the artist page's top listeners).
+- `/profile/$handle/library`: the same person's listens between any two days:
+  a chart, how many listens, artists, albums and tracks, and the whole of each
+  ranking, all for one date range. It opens on the last 30 days.
+  `?range=7d|30d|90d|180d|365d|all` moves with today; `?from=2026-05-01&to=2026-05-03`
+  is fixed, with both days included and either left out. `tab` is `artists`,
+  `albums` or `tracks`. A bar in the chart links to just its year, month or day.
+  Days are calendar days in the time zone of whoever is looking, so a shared
+  link means the same dates for everyone, not the same instants. The server
+  can't know that time zone, so it renders only whose library it is, and the
+  browser works out the UTC bounds and loads the rest. HappyView's answers repeat
+  the bounds they used, and the site refuses one that doesn't match: scripts from
+  before this page ignore them. A date that isn't real, or a from after the to,
+  gets a message instead of listens.
 - `/artist/$artist`, `/track/$artist/$track`, `/album/$artist/$album`: who
   listens to it most, its top tracks and albums, and its latest listens. Music
   is found by name, in any case, and a play counts towards its first artist

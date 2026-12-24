@@ -1,7 +1,7 @@
 {
   "lexicon": 1,
   "id": "fm.teal.site.getPlays",
-  "description": "Recent plays, newest first: one account's when did is set, everyone's otherwise, optionally of one artist, track or album.",
+  "description": "Recent plays, newest first: one account's when did is set, everyone's otherwise, optionally of one artist, track or album, or played in a range of time.",
   "defs": {
     "main": {
       "type": "query",
@@ -17,6 +17,16 @@
           "release": {
             "type": "string",
             "description": "One of the artist's albums. Ignored without artist."
+          },
+          "since": {
+            "type": "string",
+            "format": "datetime",
+            "description": "Only plays from this time on. UTC to the second: YYYY-MM-DDTHH:MM:SSZ."
+          },
+          "until": {
+            "type": "string",
+            "format": "datetime",
+            "description": "Only plays before this time. Same format as since."
           },
           "limit": {
             "type": "integer",
@@ -37,6 +47,8 @@
               "type": "array",
               "items": { "type": "ref", "ref": "fm.teal.site.defs#play" }
             },
+            "since": { "type": "string", "format": "datetime" },
+            "until": { "type": "string", "format": "datetime" },
             "cursor": { "type": "string" }
           }
         }

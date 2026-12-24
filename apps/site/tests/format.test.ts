@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { listenedTo } from "../src/lib/format.ts";
+import { listenedTo, ticksFor } from "../src/lib/format.ts";
 
 const spaces = (text: string) => text.replaceAll("\u00a0", " ");
 
@@ -23,4 +23,11 @@ test("listenedTo counts what was heard", () => {
 test("listenedTo falls back to the listens alone", () => {
   assert.equal(spaces(listenedTo(12345)), "12,345 listens");
   assert.equal(spaces(listenedTo(0, 0, 0, 0)), "0 listens");
+});
+
+test("picks round ticks for a chart's axis", () => {
+  assert.deepEqual(ticksFor(1), [0, 1]);
+  assert.deepEqual(ticksFor(7), [0, 2, 4, 6]);
+  assert.deepEqual(ticksFor(800), [0, 200, 400, 600, 800]);
+  assert.deepEqual(ticksFor(1240), [0, 500, 1000]);
 });

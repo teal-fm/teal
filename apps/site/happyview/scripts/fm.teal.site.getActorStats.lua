@@ -46,7 +46,15 @@ function handle()
   if not actor then
     return { error = "InvalidRequest", message = "did is required" }
   end
-  local period = period_of(params.period, "month")
+  -- since and until replace the period, and only one of the three rankings is
+  -- worked out when `only` names it.
+  local ranged = params.since ~= nil or params["until"] ~= nil
+  local period = ranged and "all" or period_of(params.period, "month")
+  local only = str(params.only)
+  if only and only ~= "artists" and only ~= "tracks" and only ~= "releases" then
+    return refuse("InvalidRequest", "only must be artists, tracks or releases.")
+  end
+  local function wanted(ranking) return not only or only == ranking end
   local offset = clamp(params.offset, 0, 1000000, 0)
   local top = " LIMIT " .. clamp(params.limit, 1, 50, 10) .. " OFFSET " .. offset
   -- Only the first page carries counts; "Load more" already has them.
@@ -59,22 +67,25 @@ function handle()
     local args, bind = new_params()
     local mine = " FROM teal_play_facts p WHERE p.listener_id = (SELECT id FROM teal_listeners WHERE did = "
       .. bind(actor) .. ")" .. period_filter(period, bind)
+    local range, refused = range_filter(params, bind)
+    if not range then return refused end
+    mine = mine .. range
 
     local plays = db.raw("SELECT count(*) AS plays" .. mine, args)[1]
 
-    local artists = db.raw(
+    local artists = wanted("artists") and db.raw(
       "SELECT p.artist AS name, count(*) AS plays" .. total_column .. mine
         .. " AND p.artist IS NOT NULL GROUP BY p.artist ORDER BY plays DESC, p.artist" .. top,
       args
-    )
+    ) or {}
 
-    local tracks = db.raw(
+    local tracks = wanted("tracks") and db.raw(
       [[SELECT p.track AS "trackName", p.artist, max(p.release_mbid) AS "releaseMbId", count(*) AS plays]]
         .. total_column .. mine .. " GROUP BY p.track, p.artist ORDER BY plays DESC, p.track, p.artist" .. top,
       args
-    )
+    ) or {}
 
-    local releases = db.raw(
+    local releases = wanted("releases") and db.raw(
       album_rows(mine, true) .. [[
       SELECT (array_agg(release_name ORDER BY plays DESC, release_name))[1] AS "releaseName",
         (array_agg(label ORDER BY plays DESC, label))[1] AS artist,
@@ -83,15 +94,18 @@ function handle()
         sum(plays)::bigint AS plays]] .. total_column .. BY_ALBUM
         .. " ORDER BY plays DESC, album, lower(label)" .. top,
       args
-    )
+    ) or {}
     for _, release in ipairs(releases) do
       release.creditOnly = tonumber(release.creditOnly) == 1 or nil
     end
 
     local counts, ever = {}, {}
-    if first then
+    if first and not only then
       counts = { artists = take_total(artists), tracks = take_total(tracks), releases = take_total(releases) }
-      if period == "all" then
+      if ranged then
+        -- All-time counts would be slow to work out, and aren't about this range.
+        ever = {}
+      elseif period == "all" then
         ever = counts
         if total then save_counts(actor, counts) end
       else
@@ -102,6 +116,8 @@ function handle()
     return {
       did = actor,
       period = period,
+      since = params.since,
+      ["until"] = params["until"],
       totalPlays = total and total.plays or 0,
       totalArtists = ever.artists,
       totalTracks = ever.tracks,
