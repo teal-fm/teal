@@ -76,9 +76,12 @@ export interface Leaderboard {
 export interface ActorStats {
   did: string;
   period: Period;
-  /** The range asked for, which an older HappyView script ignores and leaves out. */
+  /** The range and music asked for, which an older HappyView script ignores and leaves out. */
   since?: string;
   until?: string;
+  music?: Music;
+  /** That music as the account's listens usually name it. Only on the first page. */
+  about?: MusicNames;
   totalPlays: number;
   /** How long each all-time ranking is. Only on the first page, and not from an older HappyView script. */
   totalArtists?: number;
@@ -99,6 +102,7 @@ export interface ActorStats {
 export interface ActorHistory {
   since?: string;
   until?: string;
+  music?: Music;
   unit: "hour" | "day" | "month" | "year";
   /** Calendar days in the range, up to today. */
   days: number;
@@ -134,6 +138,15 @@ export interface Music {
   release?: string;
 }
 
+export interface MusicNames {
+  artist?: string;
+  /** An album's artist that is only a credit, as on ReleaseStat. */
+  creditOnly?: boolean;
+  trackName?: string;
+  releaseName?: string;
+  releaseMbId?: string;
+}
+
 export interface MusicStats {
   period: Period;
   /** Names as they're usually written; absent when nobody has played this. */
@@ -160,6 +173,8 @@ export interface PlaysPage {
   /** The range asked for, which an older HappyView script ignores and leaves out. */
   since?: string;
   until?: string;
+  /** As since, but only for a library. */
+  music?: Music;
 }
 
 /** Who someone is, as Bluesky (or failing that, their DID document) knows them. */

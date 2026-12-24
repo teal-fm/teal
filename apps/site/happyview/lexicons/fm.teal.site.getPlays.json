@@ -18,6 +18,10 @@
             "type": "string",
             "description": "One of the artist's albums. Ignored without artist."
           },
+          "library": {
+            "type": "boolean",
+            "description": "With did, matches an album as getActorStats ranks that account's: the one by that artist among the plays asked for."
+          },
           "since": {
             "type": "string",
             "format": "datetime",
@@ -46,6 +50,11 @@
             "plays": {
               "type": "array",
               "items": { "type": "ref", "ref": "fm.teal.site.defs#play" }
+            },
+            "music": {
+              "type": "ref",
+              "ref": "fm.teal.site.defs#libraryMusic",
+              "description": "The artist, track and release asked for, when library is set."
             },
             "since": { "type": "string", "format": "datetime" },
             "until": { "type": "string", "format": "datetime" },

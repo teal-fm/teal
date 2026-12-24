@@ -2,15 +2,26 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { getMoreMusicStats, getPlays, type MusicPageData } from "~/lib/api";
 import { useAuth } from "~/lib/auth";
+import type { Preset } from "~/lib/dateRange";
 import { plural } from "~/lib/format";
 import { PERIOD_LABELS, type Period } from "~/lib/types";
 import { Card } from "./Card";
 import { Cover } from "./Cover";
 import { FilterTabs } from "./FilterTabs";
 import { Header } from "./Header";
+import { LibraryLink } from "./MusicLinks";
 import { PeriodTabs } from "./PeriodTabs";
 import { PlayList } from "./PlayList";
 import { ListenerRanking, MoreRanking, TrackRanking } from "./Rankings";
+
+/** The library's range closest to each period. */
+const LIBRARY_RANGES: Record<Period, Preset | undefined> = {
+  day: "7d",
+  week: "7d",
+  month: undefined,
+  year: "365d",
+  all: "all",
+};
 
 const MUSIC_PERIODS: Period[] = ["week", "month", "year", "all"];
 
@@ -71,6 +82,20 @@ export function MusicPage({
               {title}
             </h1>
             {children}
+            {currentUserDid && (
+              <p className="mt-2">
+                <LibraryLink
+                  handle={currentUserDid}
+                  // By the name the page found it under, which for an album is
+                  // who it's by.
+                  music={{ ...music, artist: stats.artist ?? artist }}
+                  search={{ range: LIBRARY_RANGES[period] }}
+                  className="text-sm font-medium text-teal-700 hover:underline dark:text-teal-300"
+                >
+                  View in your library
+                </LibraryLink>
+              </p>
+            )}
           </div>
         </div>
 

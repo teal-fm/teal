@@ -23,16 +23,15 @@ function handle()
 
   return with_schema(function()
     local args, bind = new_params()
-    local mine = " FROM teal_play_facts p WHERE p.listener_id = (SELECT id FROM teal_listeners WHERE did = "
-      .. bind(actor) .. ")" .. period_filter("all", bind)
-    local range, refused = range_filter(params, bind)
-    if not range then return refused end
-    mine = mine .. range
+    local mine, refused = actor_plays(params, "all", bind)
+    if not mine then return refused end
+    mine = mine .. library_filter(params, "all", bind)
 
     local answer = {
       did = actor,
       since = params.since,
       ["until"] = params["until"],
+      music = library_music(params),
       timeZone = zone,
       unit = "day",
       days = 0,

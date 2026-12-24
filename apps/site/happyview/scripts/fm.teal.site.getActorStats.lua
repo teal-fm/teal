@@ -29,8 +29,9 @@ local function all_time_counts(actor)
   local ever = " FROM teal_play_facts p WHERE p.listener_id = (SELECT id FROM teal_listeners WHERE did = "
     .. bind(actor) .. ")" .. period_filter("all", bind)
   local counts = db.raw(
-    "SELECT count(DISTINCT artist) AS artists, count(*) AS tracks FROM (SELECT p.track, p.artist"
-      .. ever .. " GROUP BY p.track, p.artist) t",
+    "SELECT count(DISTINCT artist) AS artists, count(*) AS tracks FROM ("
+      .. "SELECT DISTINCT lower(track) AS track, lower(artist) AS artist"
+      .. " FROM (SELECT p.track, p.artist" .. ever .. " GROUP BY p.track, p.artist) s) t",
     args
   )[1]
   counts.releases = db.raw(
@@ -54,7 +55,12 @@ function handle()
   if only and only ~= "artists" and only ~= "tracks" and only ~= "releases" then
     return refuse("InvalidRequest", "only must be artists, tracks or releases.")
   end
-  local function wanted(ranking) return not only or only == ranking end
+  -- An artist has tracks and albums, an album has tracks, and a track only has
+  -- its plays.
+  local music = library_music(params)
+  local ranked = not music and { artists = true, tracks = true, releases = true }
+    or { tracks = not music.track, releases = not music.track and not music.release }
+  local function wanted(ranking) return ranked[ranking] and (not only or only == ranking) end
   local offset = clamp(params.offset, 0, 1000000, 0)
   local top = " LIMIT " .. clamp(params.limit, 1, 50, 10) .. " OFFSET " .. offset
   -- Only the first page carries counts; "Load more" already has them.
@@ -65,45 +71,87 @@ function handle()
     local total = db.raw("SELECT plays FROM teal_user_stats WHERE did = $1", { actor })[1]
 
     local args, bind = new_params()
-    local mine = " FROM teal_play_facts p WHERE p.listener_id = (SELECT id FROM teal_listeners WHERE did = "
-      .. bind(actor) .. ")" .. period_filter(period, bind)
-    local range, refused = range_filter(params, bind)
-    if not range then return refused end
-    mine = mine .. range
+    local mine, refused = actor_plays(params, period, bind)
+    if not mine then return refused end
+    local filter, album = library_filter(params, period, bind)
+    mine = mine .. filter
 
     local plays = db.raw("SELECT count(*) AS plays" .. mine, args)[1]
 
+    -- Names in any case are the same music, under the spelling played most.
+    -- Counting each spelling first leaves far fewer names to lowercase.
     local artists = wanted("artists") and db.raw(
-      "SELECT p.artist AS name, count(*) AS plays" .. total_column .. mine
-        .. " AND p.artist IS NOT NULL GROUP BY p.artist ORDER BY plays DESC, p.artist" .. top,
+      [[SELECT (array_agg(artist ORDER BY plays DESC, artist))[1] AS name, sum(plays)::bigint AS plays]]
+        .. total_column .. " FROM (SELECT p.artist, count(*) AS plays" .. mine
+        .. " AND p.artist IS NOT NULL GROUP BY p.artist) s GROUP BY lower(artist) ORDER BY plays DESC, lower(artist)" .. top,
       args
     ) or {}
 
     local tracks = wanted("tracks") and db.raw(
-      [[SELECT p.track AS "trackName", p.artist, max(p.release_mbid) AS "releaseMbId", count(*) AS plays]]
-        .. total_column .. mine .. " GROUP BY p.track, p.artist ORDER BY plays DESC, p.track, p.artist" .. top,
+      [[SELECT (array_agg(track ORDER BY plays DESC, track))[1] AS "trackName",
+          (array_agg(artist ORDER BY plays DESC, artist))[1] AS artist,
+          max(cover) AS "releaseMbId", sum(plays)::bigint AS plays]] .. total_column
+        .. " FROM (SELECT p.track, p.artist, max(p.release_mbid) AS cover, count(*) AS plays" .. mine
+        .. " GROUP BY p.track, p.artist) s GROUP BY lower(track), lower(artist)"
+        .. " ORDER BY plays DESC, lower(track), lower(artist)" .. top,
       args
     ) or {}
 
+    -- An artist's albums are the ones by them in the whole library, with every
+    -- play of each, whoever the track is by. An album by "A & B" is also A's, but
+    -- a compilation isn't.
+    local album_args, bind_album = new_params()
+    local library, theirs = actor_plays(params, period, bind_album), ""
+    if music then
+      local name = "lower(" .. bind_album(music.artist) .. ")"
+      theirs = " HAVING lower(label) = " .. name .. " OR lower(label) <> 'various artists'"
+        .. " AND bool_or(key = " .. name .. " AND NOT pooled)"
+    end
     local releases = wanted("releases") and db.raw(
-      album_rows(mine, true) .. [[
+      album_rows(library, true) .. [[
       SELECT (array_agg(release_name ORDER BY plays DESC, release_name))[1] AS "releaseName",
         (array_agg(label ORDER BY plays DESC, label))[1] AS artist,
         (array_agg(cover ORDER BY plays DESC, cover) FILTER (WHERE cover IS NOT NULL))[1] AS "releaseMbId",
         CASE WHEN bool_and(key <> lower(label)) THEN 1 END AS "creditOnly",
-        sum(plays)::bigint AS plays]] .. total_column .. BY_ALBUM
+        sum(plays)::bigint AS plays]] .. total_column .. BY_ALBUM .. theirs
         .. " ORDER BY plays DESC, album, lower(label)" .. top,
-      args
+      album_args
     ) or {}
     for _, release in ipairs(releases) do
       release.creditOnly = tonumber(release.creditOnly) == 1 or nil
     end
 
+    -- The music's names and cover, from every play the account has of it, so they
+    -- stay the same whatever the range.
+    local about
+    if music and first and not only then
+      local all_args, bind_all = new_params()
+      about = db.raw(
+        [[SELECT mode() WITHIN GROUP (ORDER BY p.artist) AS artist,
+            mode() WITHIN GROUP (ORDER BY p.track) AS "trackName",
+            mode() WITHIN GROUP (ORDER BY p.release_name) AS "releaseName",
+            mode() WITHIN GROUP (ORDER BY p.release_mbid) AS "releaseMbId"]]
+          .. actor_plays({ did = actor }, "all", bind_all)
+          .. library_filter({ did = actor, artist = music.artist, track = music.track, release = music.release }, "all", bind_all),
+        all_args
+      )[1] or {}
+      if not music.track then about.trackName = nil end
+      if not music.release then about.releaseName = nil
+      elseif not music.track then
+        about.artist, about.creditOnly = album.artist, album.creditOnly
+      end
+    end
+
     local counts, ever = {}, {}
     if first and not only then
-      counts = { artists = take_total(artists), tracks = take_total(tracks), releases = take_total(releases) }
-      if ranged then
-        -- All-time counts would be slow to work out, and aren't about this range.
+      -- nil for a ranking the music doesn't have.
+      counts = {
+        artists = ranked.artists and take_total(artists) or nil,
+        tracks = ranked.tracks and take_total(tracks) or nil,
+        releases = ranked.releases and take_total(releases) or nil,
+      }
+      if ranged or music then
+        -- All-time counts would be slow to work out, and aren't about this.
         ever = {}
       elseif period == "all" then
         ever = counts
@@ -118,6 +166,8 @@ function handle()
       period = period,
       since = params.since,
       ["until"] = params["until"],
+      music = music,
+      about = about,
       totalPlays = total and total.plays or 0,
       totalArtists = ever.artists,
       totalTracks = ever.tracks,
