@@ -109,3 +109,46 @@ test("answers undefined for a release MusicBrainz doesn't have", async () => {
 
   assert.equal(await found, undefined);
 });
+
+const busy = () => new Response("{}", { status: 503 });
+
+test("keeps asking, a second apart, while MusicBrainz is busy", async () => {
+  const { search } = await load();
+  respond = () =>
+    requests.length < 10 ? busy() : Response.json({ artists: [] });
+  const found = search("artist", "a");
+  await pass(11_000);
+
+  assert.deepEqual(await found, []);
+  assert.equal(requests.length, 10);
+  for (let i = 1; i < requests.length; i++)
+    assert.ok(requests[i].at - requests[i - 1].at >= 1100);
+});
+
+test("gives up in the end, and stops as soon as the search is dropped", async () => {
+  const { search } = await load();
+  respond = busy;
+  const failed = assert.rejects(search("artist", "a"), /busy/);
+  await pass(20_000);
+  await failed;
+  assert.equal(requests.length, 16);
+
+  const controller = new AbortController();
+  const dropped = assert.rejects(search("artist", "b", controller.signal));
+  await pass(3000);
+  controller.abort();
+  const sent = requests.length;
+  await pass(5000);
+  await dropped;
+  assert.equal(requests.length, sent);
+});
+
+test("a busy MusicBrainz doesn't keep covers in the queue for long", async () => {
+  const { releaseGroupOf } = await load();
+  respond = busy;
+  const found = releaseGroupOf(id(1));
+  await pass(5000);
+
+  assert.equal(await found, undefined);
+  assert.equal(requests.length, 3);
+});

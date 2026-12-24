@@ -57,6 +57,15 @@ export class MbNotFound extends Error {}
 
 let nextSlot = 0;
 
+/**
+ * How many times to ask while MusicBrainz is busy. It turns requests away at
+ * random once everyone's together pass its limit, sometimes three in four, and
+ * says to come back in a second. This is about 20 seconds of asking.
+ */
+const TRIES = 16;
+/** Covers are decoration, so they soon leave the queue to searches. */
+const COVER_TRIES = 3;
+
 function sleep(ms: number, signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason);
@@ -76,9 +85,10 @@ async function get<T>(
   path: string,
   params: Record<string, string>,
   signal?: AbortSignal,
+  tries = TRIES,
 ): Promise<T> {
   const query = new URLSearchParams({ ...params, fmt: "json" });
-  for (let attempt = 0; ; attempt++) {
+  for (let attempt = 1; ; attempt++) {
     // Requests start a little over a second apart.
     const now = Date.now();
     const wait = Math.max(0, nextSlot - now);
@@ -92,11 +102,9 @@ async function get<T>(
     if (response.ok) return (await response.json()) as T;
     if (response.status === 404 || response.status === 400)
       throw new MbNotFound();
-    // 503 means slow down, or that MusicBrainz is busy for everyone.
-    if (response.status === 503 && attempt < 2) {
-      await sleep(1500 * (attempt + 1), signal);
-      continue;
-    }
+    // 503 means slow down, or that MusicBrainz is busy for everyone. The wait
+    // for the next slot is as long as it asks for.
+    if (response.status >= 500 && attempt < tries) continue;
     throw new Error(
       response.status === 503
         ? "MusicBrainz is busy. Try again in a moment."
@@ -476,10 +484,15 @@ async function lookUpGroups() {
     const batch = [...waiting].slice(0, GROUP_BATCH);
     for (const [id] of batch) waiting.delete(id);
     try {
-      const { releases } = await get<{ releases: RawRelease[] }>("release", {
-        query: `reid:(${batch.map(([id]) => id).join(" OR ")})`,
-        limit: String(GROUP_BATCH),
-      });
+      const { releases } = await get<{ releases: RawRelease[] }>(
+        "release",
+        {
+          query: `reid:(${batch.map(([id]) => id).join(" OR ")})`,
+          limit: String(GROUP_BATCH),
+        },
+        undefined,
+        COVER_TRIES,
+      );
       const found = new Map(
         releases.map((raw) => [raw.id, raw["release-group"]?.id]),
       );

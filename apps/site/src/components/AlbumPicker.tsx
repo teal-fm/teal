@@ -65,6 +65,21 @@ export function useMusicBrainz<T>(
   return { lookup, retry: () => setAttempt((n) => n + 1) };
 }
 
+/** Says why it's slow once it is, which is nearly always MusicBrainz being busy. */
+function Asking() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <Empty>
+      {slow ? "MusicBrainz is busy. Still trying…" : "Asking MusicBrainz…"}
+    </Empty>
+  );
+}
+
 /** A lookup's result, or how it's going. */
 export function Found<T>({
   lookup,
@@ -79,7 +94,7 @@ export function Found<T>({
   return (
     <div aria-live="polite">
       {lookup.state === "loading" ? (
-        <Empty>Asking MusicBrainz…</Empty>
+        <Asking />
       ) : (
         <Empty>
           {lookup.message}{" "}
