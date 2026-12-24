@@ -35,15 +35,17 @@ export async function updateMatching(
   outcomes: Outcomes,
   onBatch: (batch: MatchingBatch) => void,
 ): Promise<Stop | undefined> {
-  // Tried again now. One that isn't found any more has changed since.
-  for (const [uri, outcome] of outcomes) {
-    if (outcome === "failed") outcomes.set(uri, "skipped");
-  }
+  const failedBefore = new Set(
+    [...outcomes].filter(([, was]) => was === "failed").map(([uri]) => uri),
+  );
   let cursor: string | undefined;
   do {
     const batch = await next(cursor);
     for (const outcome of ["updated", "skipped", "failed"] as const) {
-      for (const uri of batch[outcome]) outcomes.set(uri, outcome);
+      for (const uri of batch[outcome]) {
+        outcomes.set(uri, outcome);
+        failedBefore.delete(uri);
+      }
     }
     onBatch(batch);
     if (batch.stopped) return batch.stopped;
@@ -54,6 +56,8 @@ export async function updateMatching(
     }
     cursor = batch.cursor;
   } while (cursor);
+  // Everything that still matches was tried, so these have changed since.
+  for (const uri of failedBefore) outcomes.set(uri, "skipped");
 
   return undefined;
 }

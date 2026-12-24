@@ -76,6 +76,8 @@ export function MatchingEditor({
   const [stopped, setStopped] =
     useState<Awaited<ReturnType<typeof updateMatching>>>();
   const { updated } = totals;
+  /** The listen being edited no longer has its old details, so nothing can carry on. */
+  const [sourceChanged, setSourceChanged] = useState(false);
   const [error, setError] = useState<string>();
   const heading = useRef<HTMLHeadingElement>(null);
   const running = useRef<AbortController | undefined>(undefined);
@@ -118,6 +120,7 @@ export function MatchingEditor({
       const last = await send({ finish: true });
       if (last.updated.length === 0) {
         setStopped(last.stopped);
+        setSourceChanged(last.skipped.length > 0);
         throw new Error(
           last.skipped.length > 0
             ? "The listen you're editing changed in the meantime. Reload the page to see it."
@@ -224,7 +227,7 @@ export function MatchingEditor({
               {error}
             </p>
           )}
-          {state === "partial" && (
+          {state === "partial" && !sourceChanged && (
             <p>
               The listen you're editing still has its old details, so you can
               carry on now or edit it again later to update the rest.
@@ -262,9 +265,11 @@ export function MatchingEditor({
             <button type="button" onClick={onClose} className={secondary}>
               Close
             </button>
-            <button type="button" onClick={start} className={primary}>
-              Carry on
-            </button>
+            {!sourceChanged && (
+              <button type="button" onClick={start} className={primary}>
+                Carry on
+              </button>
+            )}
           </>
         )}
         {state === "finished" && (

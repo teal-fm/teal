@@ -56,6 +56,11 @@ test("stops on a rate limit or a refused batch, and carries on from there", asyn
   );
   assert.deepEqual(tally(outcomes), { updated: 2, skipped: 1, failed: 2 });
 
+  // Stopped before reaching c and d, so they still count as failed.
+  const limitedAgain = server([batch({ stopped: "RateLimited" })]);
+  await updateMatching(limitedAgain.next, live, outcomes, () => {});
+  assert.deepEqual(tally(outcomes), { updated: 2, skipped: 1, failed: 2 });
+
   // c works this time; b and d aren't found any more.
   const again = server([batch({ updated: ["c", "f"] })]);
   await updateMatching(again.next, live, outcomes, () => {});
