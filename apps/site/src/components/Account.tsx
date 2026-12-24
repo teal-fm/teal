@@ -1,6 +1,14 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Link } from "@tanstack/react-router";
 import {
+  CirclePlus,
   Download,
   LoaderCircle,
   LogIn,
@@ -30,29 +38,86 @@ function progressLabel(progress: ArchiveProgress) {
     : "Preparing download…";
 }
 
+/** Asks for a handle, then leaves for that account's server to sign in. */
+export function SignInForm({
+  className,
+  children,
+}: {
+  className?: string;
+  /** What signing in is for. */
+  children: ReactNode;
+}) {
+  const { error, signIn } = useAuth();
+  const id = useId();
+  const [handle, setHandle] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    await signIn(handle);
+    // signIn redirects away on success; anything else is an error to show.
+    setBusy(false);
+  }
+
+  return (
+    <form onSubmit={submit} className={className}>
+      <label htmlFor={id} className="mb-1 block text-sm font-medium">
+        Your handle
+      </label>
+      <p className="mb-3 text-xs text-neutral-600 dark:text-teal-100/60">
+        {children}
+      </p>
+      <input
+        id={id}
+        autoFocus
+        required
+        autoComplete="username"
+        autoCapitalize="none"
+        spellCheck={false}
+        placeholder="alice.bsky.social"
+        value={handle}
+        onChange={(event) => setHandle(event.target.value)}
+        className="w-full rounded-full border border-teal-500/30 bg-white/70 px-4 py-2 text-sm outline-none transition placeholder:text-neutral-500 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/20 dark:bg-gray-950/60 dark:placeholder:text-teal-100/40"
+      />
+      {error && (
+        <p role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">
+          {error}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={busy}
+        className="mt-3 w-full rounded-full bg-teal-600 py-2 text-sm font-medium text-white transition hover:bg-teal-700 disabled:opacity-60"
+      >
+        {busy ? "Taking you to your server…" : "Continue"}
+      </button>
+    </form>
+  );
+}
+
 /** Sign in, or the signed-in person's menu. Hidden when sign-in isn't set up. */
-export function Account() {
+export function Account({
+  signInBelow = false,
+}: {
+  /** The page has its own SignInForm, which shows why a sign-in failed. */
+  signInBelow?: boolean;
+}) {
   const {
     auth,
     error,
-    signIn,
     signOut,
     exportProgress,
     startExport,
     cancelExport,
   } = useAuth();
   const [open, setOpen] = useState(false);
-  const [handle, setHandle] = useState("");
-  const [busy, setBusy] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
   // A failed callback lands back here with an error, so show it.
   useEffect(() => {
-    if (error) {
-      setOpen(true);
-      setBusy(false);
-    }
-  }, [error]);
+    if (error && !signInBelow) setOpen(true);
+  }, [error, signInBelow]);
 
   useEffect(() => {
     if (!open) return;
@@ -76,14 +141,6 @@ export function Account() {
 
   if (auth.status === "loading" || auth.status === "unavailable") return null;
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    await signIn(handle);
-    // signIn redirects away on success; anything else is an error to show.
-    setBusy(false);
-  }
-
   if (auth.status === "signed-out") {
     return (
       <div ref={root} className="relative">
@@ -97,44 +154,9 @@ export function Account() {
           Sign in
         </button>
         {open && (
-          <form onSubmit={submit} className={`${menu} p-4`}>
-            <label
-              htmlFor="sign-in-handle"
-              className="mb-1 block text-sm font-medium"
-            >
-              Your handle
-            </label>
-            <p className="mb-3 text-xs text-neutral-600 dark:text-teal-100/60">
-              Sign in to edit, delete, or download your listens.
-            </p>
-            <input
-              id="sign-in-handle"
-              autoFocus
-              required
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder="alice.bsky.social"
-              value={handle}
-              onChange={(event) => setHandle(event.target.value)}
-              className="w-full rounded-full border border-teal-500/30 bg-white/70 px-4 py-2 text-sm outline-none transition placeholder:text-neutral-500 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/20 dark:bg-gray-950/60 dark:placeholder:text-teal-100/40"
-            />
-            {error && (
-              <p
-                role="alert"
-                className="mt-2 text-xs text-red-700 dark:text-red-300"
-              >
-                {error}
-              </p>
-            )}
-            <button
-              type="submit"
-              disabled={busy}
-              className="mt-3 w-full rounded-full bg-teal-600 py-2 text-sm font-medium text-white transition hover:bg-teal-700 disabled:opacity-60"
-            >
-              {busy ? "Taking you to your server…" : "Continue"}
-            </button>
-          </form>
+          <SignInForm className={`${menu} p-4`}>
+            Sign in to add, edit, delete, or download your listens.
+          </SignInForm>
         )}
       </div>
     );
@@ -169,6 +191,10 @@ export function Account() {
           >
             <UserRound aria-hidden className="size-4" />
             Your listens
+          </Link>
+          <Link to="/add" onClick={() => setOpen(false)} className={item}>
+            <CirclePlus aria-hidden className="size-4" />
+            Add listens
           </Link>
           {typeof exportProgress === "object" ? (
             <div className="flex items-center gap-2.5 pl-3 text-sm">

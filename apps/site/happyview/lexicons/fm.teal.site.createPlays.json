@@ -1,0 +1,94 @@
+{
+  "lexicon": 1,
+  "id": "fm.teal.site.createPlays",
+  "description": "Adds listens the caller entered by hand to their own account. Sending the same listen again (the same recording at the same time) changes nothing, so a failed call is safe to repeat.",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["listens"],
+          "properties": {
+            "listens": {
+              "type": "array",
+              "minLength": 1,
+              "maxLength": 20,
+              "items": { "type": "ref", "ref": "#listen" }
+            }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["saved"],
+          "properties": {
+            "saved": {
+              "type": "integer",
+              "description": "How many listens, from the start of the list, are on the account. The rest weren't confirmed."
+            },
+            "message": {
+              "type": "string",
+              "description": "Why it stopped, when it didn't save them all."
+            }
+          }
+        }
+      }
+    },
+    "listen": {
+      "type": "object",
+      "required": ["trackName", "playedTime"],
+      "properties": {
+        "trackName": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "playedTime": {
+          "type": "string",
+          "format": "datetime",
+          "description": "When playback began, in UTC, which can't be in the future. Kept to the second."
+        },
+        "duration": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400,
+          "description": "The track's length in seconds; absent when it isn't known."
+        },
+        "artists": {
+          "type": "array",
+          "maxLength": 32,
+          "items": { "type": "ref", "ref": "#artist" }
+        },
+        "releaseName": { "type": "string", "maxLength": 256 },
+        "trackMbId": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The MusicBrainz track ID, bare or as mbid:<uuid>."
+        },
+        "recordingMbId": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The MusicBrainz recording ID, bare or as mbid:<uuid>."
+        },
+        "releaseMbId": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The MusicBrainz release ID, bare or as mbid:<uuid>."
+        },
+        "isrc": { "type": "string", "minLength": 12, "maxLength": 12 }
+      }
+    },
+    "artist": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "mbid": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The artist's MusicBrainz ID, bare or as mbid:<uuid>."
+        }
+      }
+    }
+  }
+}
