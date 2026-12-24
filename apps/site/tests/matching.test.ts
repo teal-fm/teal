@@ -76,13 +76,15 @@ test("stops on a rate limit or a refused batch, and carries on from there", asyn
 test("a cancel counts even during the last batch", async () => {
   const controller = new AbortController();
   const { next } = server([batch({ updated: ["a"] })]);
+  const outcomes: Outcomes = new Map([["gone", "failed"]]);
 
   assert.equal(
-    await updateMatching(next, controller.signal, new Map(), () =>
+    await updateMatching(next, controller.signal, outcomes, () =>
       controller.abort(),
     ),
     "Cancelled",
   );
+  assert.deepEqual(tally(outcomes), { updated: 1, skipped: 1, failed: 0 });
 });
 
 test("other listens take the new details and keep the rest", () => {

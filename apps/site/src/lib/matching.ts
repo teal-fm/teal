@@ -49,7 +49,7 @@ export async function updateMatching(
     }
     onBatch(batch);
     if (batch.stopped) return batch.stopped;
-    if (signal.aborted) return "Cancelled";
+    if (batch.cursor && signal.aborted) return "Cancelled";
     // A whole batch refused: the rest would be too.
     if (batch.cursor && batch.failed.length > 0 && batch.updated.length === 0) {
       return "Unavailable";
@@ -59,7 +59,7 @@ export async function updateMatching(
   // Everything that still matches was tried, so these have changed since.
   for (const uri of failedBefore) outcomes.set(uri, "skipped");
 
-  return undefined;
+  return signal.aborted ? "Cancelled" : undefined;
 }
 
 /** `play` with the details of `from`, keeping its own time, client and so on. */
