@@ -499,3 +499,28 @@ local function own_plays(uri)
   if #found == 0 then return nil, refuse("NotFound", "That play no longer exists.") end
   return found
 end
+
+-- Procedure input ------------------------------------------------------------
+
+local function trimmed(value)
+  if type(value) ~= "string" then return nil end
+  value = string.match(value, "^%s*(.-)%s*$")
+  if value == "" then return nil end
+  return value
+end
+
+local UUID = "^" .. string.rep("%x", 8) .. "%-" .. string.rep("%x", 4) .. "%-"
+  .. string.rep("%x", 4) .. "%-" .. string.rep("%x", 4) .. "%-" .. string.rep("%x", 12) .. "$"
+
+-- An MBID from the input: nil when it wasn't sent, false to unlink, or
+-- "mbid:<uuid>" as the play lexicons write it. Errors with a message when
+-- it's neither empty nor an MBID.
+local function mbid_input(value, what)
+  if value == nil or value == json.null then return nil end
+  if type(value) ~= "string" then error(what, 0) end
+  value = string.lower(string.match(value, "^%s*(.-)%s*$"))
+  if value == "" then return false end
+  value = string.gsub(value, "^mbid:", "")
+  if not string.match(value, UUID) then error(what, 0) end
+  return "mbid:" .. value
+end

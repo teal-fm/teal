@@ -15,20 +15,26 @@ browser ──▶ Worker (TanStack Start, SSR + server functions)
 The browser talks to the Worker, plus a few public services: Bluesky's
 typeahead in the search box, cover art from the Cover Art Archive, Jetstream
 for the live "Just played" list, and MusicBrainz's web service in the listen
-editor and for covers: when a release has no artwork, its release group's is
+editor, for adding listens, and for covers: when a release has no artwork, its release group's is
 shown instead, and only MusicBrainz knows which group that is. Signing in is
 the exception that talks to HappyView directly (see below).
 
 ## Signing in
 
-People sign in with their atproto account to edit, delete, or download their own
-listens. The browser runs the OAuth flow with `@happyview/oauth-client-browser`
+People sign in with their atproto account to add, edit, delete, or download
+their own listens. The browser runs the OAuth flow with `@happyview/oauth-client-browser`
 against a *public* HappyView API client, so the session (a DPoP key and
 tokens) stays in that browser. It asks for `atproto` plus write access to the
 two play collections only. Edits and deletes call two HappyView procedures,
 `fm.teal.site.updatePlay` and `fm.teal.site.deletePlay`. Their scripts check
 that the play is the caller's, write to the caller's PDS (both twins, when a
 play is in both collections), and update the listening history straight away.
+
+Listens added by hand go through a third, `fm.teal.site.createPlays`, which
+takes up to 20 at a time and saves them in order to the stable collection. A
+listen's record key is a TID made from when it was played and a hash of its
+recording, so sending the same listen again changes nothing. The reply says how
+many were saved, so after a failure the page retries only from there.
 
 **Download listens (ZIP)** fetches your public repository CAR directly from
 your PDS without sending credentials. A browser worker checks the repository
@@ -69,6 +75,9 @@ the PDS reads `/oauth-client-metadata.json`.
   and spilling multiple copies of the leaderboard to disk.
 - `scripts/fm.teal.site.updatePlay.lua`, `scripts/fm.teal.site.deletePlay.lua`:
   the procedures behind editing and deleting your own listens.
+- `scripts/fm.teal.site.createPlays.lua`: the procedure behind adding them by
+  hand. Its records say `local:manual` for the music service and
+  `fm.teal.site/1.0.0` for the client.
 - `scripts/fm.teal.site.resolveReleases.lua`: looks up release IDs on
   MusicBrainz for their title and album artist, which it keeps in
   `teal_releases`. Queries queue the IDs they meet, and the site calls this
@@ -188,6 +197,11 @@ changes how it fills `teal_play_facts`, backfill again to rebuild existing rows.
   the listener's repo through Slingshot (stable collection first, then alpha),
   so it works before HappyView has indexed the play. Every list's timestamps
   link here.
+- `/add`: adds listens by hand, for CDs, records and tapes. Find an album on
+  MusicBrainz (`?album=` is its release group), pick an edition (`?release=`),
+  untick what you didn't hear, and say when you finished or started. Tracks are
+  timed back to back; one with no known length gets three minutes in the
+  timing, and no length on its listen. It's in the account menu.
 - `/oauth/callback`, `/oauth-client-metadata.json`: sign-in.
 
 Signed in, your own listens get an edit button on every list and on their

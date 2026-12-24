@@ -1,6 +1,6 @@
 /**
  * MusicBrainz lookups for linking a play to its recording, release and
- * artists, and for finding a release's group when it has no cover. The web service is CORS-open, so the browser calls it directly and
+ * artists, for adding an album's tracks as listens, and for finding a release's group when it has no cover. The web service is CORS-open, so the browser calls it directly and
  * each person's searches count against their own IP's rate limit (one request
  * a second), which requests here are spaced to respect.
  */
@@ -120,7 +120,37 @@ interface RawRelease {
   status?: string;
   "artist-credit"?: RawCredit[];
   "release-group"?: { id?: string; "primary-type"?: string };
-  media?: { format?: string; "track-count"?: number }[];
+  media?: RawMedium[];
+}
+interface RawMedium {
+  position?: number;
+  title?: string;
+  format?: string;
+  "track-count"?: number;
+  tracks?: RawTrack[];
+}
+interface RawTrack {
+  id: string;
+  number?: string;
+  title: string;
+  length?: number | null;
+  "artist-credit"?: RawCredit[];
+  recording: {
+    id: string;
+    title: string;
+    length?: number | null;
+    isrcs?: string[];
+    "artist-credit"?: RawCredit[];
+  };
+}
+interface RawReleaseGroup {
+  id: string;
+  title: string;
+  disambiguation?: string;
+  "primary-type"?: string;
+  "secondary-types"?: string[];
+  "first-release-date"?: string;
+  "artist-credit"?: RawCredit[];
 }
 interface RawRecording {
   id: string;
@@ -289,11 +319,124 @@ export async function releasesOf(
 ): Promise<MbEntity[]> {
   const body = await get<{ releases: RawRelease[] }>(
     "release",
-    { [by]: id, inc: "artist-credits media release-groups", limit: "50" },
+    { [by]: id, inc: "artist-credits media release-groups", limit: "100" },
+    signal,
+  );
+  // Editions read best oldest first; the undated go last.
+  if (by === "release-group") {
+    body.releases.sort((a, b) =>
+      (a.date || "9999").localeCompare(b.date || "9999"),
+    );
+  }
+
+  return body.releases.map(releaseOf);
+}
+
+/** An album, across all its editions. */
+export interface MbAlbum {
+  id: string;
+  name: string;
+  details: string[];
+}
+
+/** A plain-text search for albums, singles and EPs. */
+export async function searchAlbums(
+  text: string,
+  signal?: AbortSignal,
+): Promise<MbAlbum[]> {
+  const body = await get<{ "release-groups": RawReleaseGroup[] }>(
+    "release-group",
+    { query: text, dismax: "true", limit: LIMIT },
     signal,
   );
 
-  return body.releases.map(releaseOf);
+  return body["release-groups"].map((raw) => ({
+    id: raw.id,
+    name: raw.title,
+    details: present([
+      credited(raw["artist-credit"]),
+      [raw["primary-type"], ...(raw["secondary-types"] ?? [])]
+        .filter(Boolean)
+        .join(" + "),
+      raw["first-release-date"]?.slice(0, 4),
+      raw.disambiguation,
+    ]),
+  }));
+}
+
+export interface MbTrack {
+  /** The track's own ID, which no other track or edition shares. */
+  id: string;
+  recordingId: string;
+  /** As printed, so a record's is "A1". */
+  number: string;
+  name: string;
+  /** Milliseconds; undefined when nobody has entered it. */
+  length?: number;
+  artists: MbCredit[];
+  /** The artists as credited, "Queen & David Bowie". */
+  credit: string;
+  isrc?: string;
+}
+
+export interface MbTracklist {
+  id: string;
+  name: string;
+  credit: string;
+  details: string[];
+  /** The release group, for its other editions. */
+  albumId?: string;
+  discs: { name: string; tracks: MbTrack[] }[];
+}
+
+/** One edition with all its tracks, disc by disc. */
+export async function tracklist(
+  releaseId: string,
+  signal?: AbortSignal,
+): Promise<MbTracklist> {
+  const raw = await get<RawRelease>(
+    `release/${releaseId}`,
+    { inc: "recordings artist-credits isrcs release-groups" },
+    signal,
+  );
+  const discs = (raw.media ?? []).map((medium, i) => ({
+    name: present([
+      `Disc ${medium.position ?? i + 1}`,
+      medium.title,
+      medium.format,
+    ]).join(" · "),
+    tracks: (medium.tracks ?? []).map((track, n): MbTrack => {
+      const { recording } = track;
+      const credits =
+        recording["artist-credit"] ??
+        track["artist-credit"] ??
+        raw["artist-credit"];
+      return {
+        id: track.id,
+        recordingId: recording.id,
+        number: track.number ?? String(n + 1),
+        name: recording.title || track.title,
+        length: track.length || recording.length || undefined,
+        artists: creditsOf(credits) ?? [],
+        credit: credited(credits) ?? "",
+        isrc: recording.isrcs?.[0],
+      };
+    }),
+  }));
+
+  return {
+    id: raw.id,
+    name: raw.title,
+    credit: credited(raw["artist-credit"]) ?? "",
+    details: present([
+      raw.disambiguation,
+      raw.date,
+      raw.country,
+      ...formatsOf(raw.media),
+    ]),
+    albumId: raw["release-group"]?.id,
+    discs: discs.filter((disc) => disc.tracks.length > 0),
+  };
 }
 
 /** Recordings with this ISRC; usually one, which is a strong match for a play. */

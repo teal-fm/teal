@@ -10,16 +10,19 @@ import { releaseGroupOf } from "~/lib/musicbrainz";
  */
 export function Cover({
   releaseMbId,
+  kind = "release",
   size = 44,
   exact = false,
 }: {
   releaseMbId?: string;
+  /** What the ID is: one edition's, or a release group's, which has no fallback. */
+  kind?: "release" | "release-group";
   size?: number;
   /** Only this edition's own artwork, for telling editions apart. */
   exact?: boolean;
 }) {
   const pixels = size > 120 ? 500 : 250;
-  const own = coverUrl(releaseMbId, pixels);
+  const own = coverUrl(releaseMbId, pixels, kind);
   // What to show once `own` has failed; no src is the disc.
   const [fallback, setFallback] = useState<{ own: string; src?: string }>();
   const src = own && fallback?.own === own ? fallback.src : own;
@@ -29,7 +32,7 @@ export function Cover({
     const id = mbid(releaseMbId);
     if (!own || !id) return;
     setFallback({ own });
-    if (exact || src !== own) return;
+    if (exact || kind === "release-group" || src !== own) return;
     void releaseGroupOf(id).then((group) => {
       if (group)
         setFallback({ own, src: coverUrl(group, pixels, "release-group") });
