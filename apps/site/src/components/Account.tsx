@@ -8,6 +8,7 @@ import {
 } from "react";
 import { Link } from "@tanstack/react-router";
 import {
+  ChartNoAxesColumn,
   CirclePlus,
   Download,
   LoaderCircle,
@@ -191,6 +192,15 @@ export function Account({
           >
             <UserRound aria-hidden className="size-4" />
             Your listens
+          </Link>
+          <Link
+            to="/profile/$handle/library"
+            params={{ handle: profilePath(profile, did) }}
+            onClick={() => setOpen(false)}
+            className={item}
+          >
+            <ChartNoAxesColumn aria-hidden className="size-4" />
+            Library
           </Link>
           <Link to="/add" onClick={() => setOpen(false)} className={item}>
             <CirclePlus aria-hidden className="size-4" />
