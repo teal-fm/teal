@@ -164,7 +164,6 @@ export function PlayEditor({
   const isrc = play.isrc;
   const recordingSuggestion: MbSuggestion | undefined = isrc
     ? {
-        key: `isrc:${isrc}`,
         label: `Recordings with this listen's ISRC (${isrc})`,
         load: (signal) => recordingsByIsrc(isrc, signal),
       }
@@ -172,7 +171,6 @@ export function PlayEditor({
   const recordingId = recording?.id;
   const releaseSuggestion: MbSuggestion | undefined = recordingId
     ? {
-        key: `recording:${recordingId}`,
         label: "Releases with the linked recording",
         load: (signal) => releasesOf("recording", recordingId, signal),
       }
