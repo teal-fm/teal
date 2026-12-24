@@ -2,52 +2,60 @@
 
 import type { Play } from "./types";
 
+type Stop = "RateLimited" | "Unavailable" | "Cancelled";
+
+/** What became of each listen in a batch, by AT URI. */
 export interface MatchingBatch {
-  /** The listens updated, as AT URIs. */
   updated: string[];
   /** Left alone, as they changed or went away in the meantime. */
-  skipped: number;
+  skipped: string[];
   /** Refused by the person's PDS. */
-  failed: number;
-  stopped?: "RateLimited" | "Unavailable";
+  failed: string[];
+  stopped?: Exclude<Stop, "Cancelled">;
   cursor?: string;
 }
 
-export interface MatchingResult {
-  updated: number;
-  skipped: number;
-  failed: number;
-  /** Why some listens weren't reached; undefined when all of them were. */
-  stopped?: "RateLimited" | "Unavailable" | "Cancelled";
-}
+export type Outcomes = Map<string, "updated" | "skipped" | "failed">;
+
+export const tally = (outcomes: Outcomes) => {
+  const total = { updated: 0, skipped: 0, failed: 0 };
+  for (const outcome of outcomes.values()) total[outcome]++;
+  return total;
+};
 
 /**
- * Runs batches until none are left, one stops, or `signal` aborts. Starting
- * over is safe: updated listens no longer match, so only the rest are found.
+ * Runs batches until none are left, one stops, or `signal` aborts, noting what
+ * became of each listen in `outcomes`. Resolves to why it stopped early, if it
+ * did. Starting over with the same `outcomes` is safe: updated listens no
+ * longer match, so only the rest are found.
  */
 export async function updateMatching(
   next: (cursor?: string) => Promise<MatchingBatch>,
   signal: AbortSignal,
+  outcomes: Outcomes,
   onBatch: (batch: MatchingBatch) => void,
-): Promise<MatchingResult> {
-  const total: MatchingResult = { updated: 0, skipped: 0, failed: 0 };
+): Promise<Stop | undefined> {
+  // Tried again now. One that isn't found any more has changed since.
+  for (const [uri, outcome] of outcomes) {
+    if (outcome === "failed") outcomes.set(uri, "skipped");
+  }
   let cursor: string | undefined;
   do {
-    if (signal.aborted) return { ...total, stopped: "Cancelled" };
     const batch = await next(cursor);
+    for (const outcome of ["updated", "skipped", "failed"] as const) {
+      for (const uri of batch[outcome]) outcomes.set(uri, outcome);
+    }
     onBatch(batch);
-    total.updated += batch.updated.length;
-    total.skipped += batch.skipped;
-    total.failed += batch.failed;
-    if (batch.stopped) return { ...total, stopped: batch.stopped };
+    if (batch.stopped) return batch.stopped;
+    if (signal.aborted) return "Cancelled";
     // A whole batch refused: the rest would be too.
-    if (batch.cursor && batch.failed > 0 && batch.updated.length === 0) {
-      return { ...total, stopped: "Unavailable" };
+    if (batch.cursor && batch.failed.length > 0 && batch.updated.length === 0) {
+      return "Unavailable";
     }
     cursor = batch.cursor;
   } while (cursor);
 
-  return total;
+  return undefined;
 }
 
 /** `play` with the details of `from`, keeping its own time, client and so on. */

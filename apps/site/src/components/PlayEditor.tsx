@@ -92,23 +92,21 @@ export function PlayEditor({
     next: Play;
     edit: object;
     count: number;
-    saveThis: () => Promise<void>;
+    match: string;
   }>();
   const finished = useRef<Play | undefined>(undefined);
 
-  const countMatches = async () =>
-    (
-      await call<{ count: number }>("fm.teal.site.updateMatchingPlays", {
-        uri: play.uri,
-        from: play,
-      })
-    ).count;
+  const findMatches = () =>
+    call<{ count: number; match: string }>("fm.teal.site.updateMatchingPlays", {
+      uri: play.uri,
+      from: play,
+    });
 
   useEffect(() => {
     dialog.current?.showModal();
     let current = true;
-    countMatches().then(
-      (count) => current && setMatches(count),
+    findMatches().then(
+      ({ count }) => current && setMatches(count),
       (cause) => current && setMatches(String(cause?.message ?? cause)),
     );
     return () => {
@@ -173,23 +171,20 @@ export function PlayEditor({
       recordingMbId: recording && `mbid:${recording.id}`,
       releaseMbId: release && `mbid:${release.id}`,
     };
-    const saveThis = async () => {
-      await call("fm.teal.site.updatePlay", { uri: play.uri, ...edit });
-    };
     void run("save", async () => {
       if (updateAll) {
         if (changesBetween(play, next).length === 0) {
           throw new Error("Change something first.");
         }
-        const count = await countMatches();
+        const { count, match } = await findMatches();
         setMatches(count);
         if (count > 0) {
-          setReview({ next, edit, count, saveThis });
+          setReview({ next, edit, count, match });
           setBusy(undefined);
           return;
         }
       }
-      await saveThis();
+      await call("fm.teal.site.updatePlay", { uri: play.uri, ...edit });
       onDone(next);
     });
   }

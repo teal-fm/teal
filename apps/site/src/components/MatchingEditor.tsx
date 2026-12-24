@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "~/lib/auth";
 import {
   changesBetween,
+  tally,
   updateMatching,
   type MatchingBatch,
-  type MatchingResult,
+  type Outcomes,
 } from "~/lib/matching";
 import type { Play } from "~/lib/types";
 
@@ -19,7 +20,10 @@ const primary =
   "rounded-full bg-teal-600 px-5 py-2 text-sm font-medium text-white transition hover:bg-teal-700 disabled:opacity-60";
 
 /** What's left to say about the listens that weren't updated. */
-function leftovers({ skipped, failed, stopped }: MatchingResult) {
+function leftovers(
+  { skipped, failed }: ReturnType<typeof tally>,
+  stopped: Awaited<ReturnType<typeof updateMatching>>,
+) {
   return [
     skipped > 0 &&
       `${listens(skipped)} had changed or been deleted in the meantime, so ${skipped === 1 ? "it was" : "they were"} left alone.`,
@@ -34,7 +38,7 @@ function leftovers({ skipped, failed, stopped }: MatchingResult) {
 
 /**
  * Confirms an edit to `play` and to `count` other listens with the same
- * details, then makes it. `play` itself is saved last, by `saveThis`: until
+ * details, then makes it. `play` itself is saved last: until
  * then it still has the old details, so whatever is left can be found again.
  */
 export function MatchingEditor({
@@ -42,7 +46,7 @@ export function MatchingEditor({
   next,
   edit,
   count,
-  saveThis,
+  match,
   onUpdated,
   onBack,
   onFinished,
@@ -54,7 +58,8 @@ export function MatchingEditor({
   /** The input that makes the edit, as updatePlay takes it. */
   edit: object;
   count: number;
-  saveThis: () => Promise<void>;
+  /** The details to match, as the count returned them. */
+  match: string;
   /** Called with the URIs of the other listens as they're updated. */
   onUpdated: (uris: string[]) => void;
   onBack: () => void;
@@ -66,8 +71,11 @@ export function MatchingEditor({
   const [state, setState] = useState<
     "confirm" | "running" | "stopping" | "partial" | "finished"
   >("confirm");
-  const [updated, setUpdated] = useState(0);
-  const [result, setResult] = useState<MatchingResult>();
+  const outcomes = useRef<Outcomes>(new Map());
+  const [totals, setTotals] = useState(tally(outcomes.current));
+  const [stopped, setStopped] =
+    useState<Awaited<ReturnType<typeof updateMatching>>>();
+  const { updated } = totals;
   const [error, setError] = useState<string>();
   const heading = useRef<HTMLHeadingElement>(null);
   const running = useRef<AbortController | undefined>(undefined);
@@ -81,29 +89,41 @@ export function MatchingEditor({
     const controller = new AbortController();
     running.current = controller;
     setState("running");
-    setResult(undefined);
+    setStopped(undefined);
     setError(undefined);
+    const send = (extra: { cursor?: string; finish?: true }) =>
+      call<MatchingBatch>("fm.teal.site.updateMatchingPlays", {
+        uri: play.uri,
+        match,
+        edit,
+        ...extra,
+      });
     try {
-      const outcome = await updateMatching(
-        (cursor) =>
-          call<MatchingBatch>("fm.teal.site.updateMatchingPlays", {
-            uri: play.uri,
-            from: play,
-            edit,
-            cursor,
-          }),
+      const stop = await updateMatching(
+        (cursor) => send({ cursor }),
         controller.signal,
+        outcomes.current,
         (batch) => {
-          setUpdated((n) => n + batch.updated.length);
+          setTotals(tally(outcomes.current));
           onUpdated(batch.updated);
         },
       );
-      setResult(outcome);
-      if (outcome.stopped || outcome.failed > 0) {
+      const done = tally(outcomes.current);
+      setTotals(done);
+      setStopped(stop);
+      if (stop || done.failed > 0) {
         setState("partial");
         return;
       }
-      await saveThis();
+      const last = await send({ finish: true });
+      if (last.updated.length === 0) {
+        setStopped(last.stopped);
+        throw new Error(
+          last.skipped.length > 0
+            ? "The listen you're editing changed in the meantime. Reload the page to see it."
+            : "The listen you're editing couldn't be updated.",
+        );
+      }
       setState("finished");
       onFinished();
     } catch (cause) {
@@ -196,8 +216,9 @@ export function MatchingEditor({
               other listens {were(updated)} updated.
             </p>
           )}
-          {result &&
-            leftovers(result).map((line) => <p key={String(line)}>{line}</p>)}
+          {leftovers(totals, stopped).map((line) => (
+            <p key={String(line)}>{line}</p>
+          ))}
           {error && (
             <p role="alert" className="text-red-700 dark:text-red-300">
               {error}

@@ -3,9 +3,9 @@
 --
 -- "Exactly" means the track, every artist in order, the release, both
 -- discriminants, every MusicBrainz ID and the ISRC, each present or absent
--- alike. `uri` itself is never touched: the caller edits it last, so until
--- then it still says which plays are left, and an interrupted run can simply be
--- repeated. Only what `edit` changes about it is written to the others.
+-- alike. `uri` itself is only edited by a last call, with `finish`: until then
+-- it still says which plays are left, and an interrupted run can simply be
+-- repeated. Only what `edit` changes about it is written to any of them.
 local LIMIT = 25
 -- A slow PDS gets smaller batches, well inside any proxy's request timeout.
 local SECONDS = 8
@@ -135,6 +135,7 @@ local function update(pds, uri, wanted, changes)
   if twin then
     apply(twin.record, changes)
     twin.record:save()
+    if live_cid(pds, uri) ~= shown.record._cid then return false end
   end
   local r = shown.record
   apply(r, changes)
@@ -154,7 +155,15 @@ function handle()
   local source = plays[1]
   if plays[2] and plays[2].collection == "fm.teal.feed.play" then source = plays[2] end
   local wanted = details_of(source.record)
-  if type(input.from) ~= "table" or details(input.from, source.record.trackMbId) ~= wanted then
+  -- Counting checks the play as the page shows it, then hands out `match` for
+  -- the edits, which also covers the track ID that pages don't have.
+  local current
+  if input.edit == nil then
+    current = type(input.from) == "table" and details(input.from, source.record.trackMbId) == wanted
+  else
+    current = input.match == wanted
+  end
+  if not current then
     return refuse("Changed", "This listen has changed since you opened the page. Reload it and try again.")
   end
 
@@ -184,7 +193,7 @@ function handle()
       count = count + tonumber(group.count)
     end
   end
-  if input.edit == nil then return { count = count } end
+  if input.edit == nil then return { count = count, match = wanted } end
 
   if type(input.edit) ~= "table" then return refuse("InvalidRequest", "The edit must be an object.") end
   local edit, invalid = play_edit(input.edit)
@@ -192,9 +201,11 @@ function handle()
   local changes = changes_to(play, edit, input.edit)
   if not changes then return refuse("InvalidRequest", "That edit doesn't change anything.") end
 
-  local result = { updated = {}, skipped = 0, failed = 0 }
+  local result = { updated = {}, skipped = {}, failed = {} }
   local rows = {}
-  if #same > 0 then
+  if input.finish == true then
+    rows = { { uri = source.record._uri, rkey = source.rkey } }
+  elseif #same > 0 then
     local sql = "SELECT m.uri, m.rkey" .. matching
       .. " WHERE m.details IN (SELECT json_array_elements_text(" .. bind(json.encode(toarray(same))) .. "::json))"
     local cursor = str(input.cursor)
@@ -210,14 +221,14 @@ function handle()
     if ok and updated then
       table.insert(result.updated, row.uri)
     elseif ok then
-      result.skipped = result.skipped + 1
+      table.insert(result.skipped, row.uri)
     else
       local message = tostring(updated)
       log("updateMatchingPlays " .. row.uri .. ": " .. message)
       local status = tonumber(string.match(message, "returned (%d%d%d)")) or 0
       if status == 400 or status == 404 or status == 409 or status == 413 or status == 422 then
         -- This one record's fault, so the rest can still go ahead.
-        result.failed = result.failed + 1
+        table.insert(result.failed, row.uri)
       else
         -- An expired sign-in has to reach the browser as one.
         if #result.updated == 0 and string.find(message, "AUTH_ERROR:", 1, true) then error(updated, 0) end
@@ -230,6 +241,6 @@ function handle()
       break
     end
   end
-  result.updated = toarray(result.updated)
+  for _, key in ipairs({ "updated", "skipped", "failed" }) do result[key] = toarray(result[key]) end
   return result
 end

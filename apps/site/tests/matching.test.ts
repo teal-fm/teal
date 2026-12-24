@@ -3,17 +3,21 @@ import { test } from "node:test";
 
 import {
   changesBetween,
+  tally,
   updateMatching,
   withDetails,
   type MatchingBatch,
+  type Outcomes,
 } from "../src/lib/matching.ts";
 
 const batch = (over: Partial<MatchingBatch>): MatchingBatch => ({
   updated: [],
-  skipped: 0,
-  failed: 0,
+  skipped: [],
+  failed: [],
   ...over,
 });
+
+const live = new AbortController().signal;
 
 /** Answers each call with the next batch, noting the cursors it was sent. */
 function server(batches: MatchingBatch[]) {
@@ -27,50 +31,52 @@ function server(batches: MatchingBatch[]) {
   };
 }
 
-test("follows the cursor and adds every batch up", async () => {
+test("follows the cursor and notes what became of every listen", async () => {
   const { next, cursors } = server([
     batch({ updated: ["a", "b"], cursor: "b" }),
-    batch({ skipped: 2, cursor: "d" }),
-    batch({ updated: ["e"], failed: 1 }),
+    batch({ skipped: ["c", "d"], cursor: "d" }),
+    batch({ updated: ["e"], failed: ["f"] }),
   ]);
-  const seen: string[] = [];
-  const result = await updateMatching(
-    next,
-    new AbortController().signal,
-    ({ updated }) => seen.push(...updated),
-  );
+  const outcomes: Outcomes = new Map();
 
+  assert.equal(await updateMatching(next, live, outcomes, () => {}), undefined);
   assert.deepEqual(cursors, [undefined, "b", "d"]);
-  assert.deepEqual(seen, ["a", "b", "e"]);
-  assert.deepEqual(result, { updated: 3, skipped: 2, failed: 1 });
+  assert.deepEqual(tally(outcomes), { updated: 3, skipped: 2, failed: 1 });
 });
 
-test("stops on a rate limit, a refused batch or a cancel, keeping the tally", async () => {
-  const signal = new AbortController().signal;
+test("stops on a rate limit or a refused batch, and carries on from there", async () => {
+  const outcomes: Outcomes = new Map();
   const limited = server([
-    batch({ updated: ["a"], cursor: "a" }),
-    batch({ updated: ["b"], stopped: "RateLimited" }),
+    batch({ updated: ["a"], skipped: ["b"], failed: ["c", "d"], cursor: "d" }),
+    batch({ updated: ["e"], stopped: "RateLimited" }),
   ]);
-  assert.deepEqual(await updateMatching(limited.next, signal, () => {}), {
-    updated: 2,
-    skipped: 0,
-    failed: 0,
-    stopped: "RateLimited",
-  });
-
-  const refused = server([batch({ failed: 25, cursor: "a" })]);
   assert.equal(
-    (await updateMatching(refused.next, signal, () => {})).stopped,
+    await updateMatching(limited.next, live, outcomes, () => {}),
+    "RateLimited",
+  );
+  assert.deepEqual(tally(outcomes), { updated: 2, skipped: 1, failed: 2 });
+
+  // c works this time; b and d aren't found any more.
+  const again = server([batch({ updated: ["c", "f"] })]);
+  await updateMatching(again.next, live, outcomes, () => {});
+  assert.deepEqual(tally(outcomes), { updated: 4, skipped: 2, failed: 0 });
+
+  const refused = server([batch({ failed: ["a"], cursor: "a" })]);
+  assert.equal(
+    await updateMatching(refused.next, live, new Map(), () => {}),
     "Unavailable",
   );
+});
 
+test("a cancel counts even during the last batch", async () => {
   const controller = new AbortController();
-  const cancelled = server([batch({ updated: ["a"], cursor: "a" })]);
-  assert.deepEqual(
-    await updateMatching(cancelled.next, controller.signal, () =>
+  const { next } = server([batch({ updated: ["a"] })]);
+
+  assert.equal(
+    await updateMatching(next, controller.signal, new Map(), () =>
       controller.abort(),
     ),
-    { updated: 1, skipped: 0, failed: 0, stopped: "Cancelled" },
+    "Cancelled",
   );
 });
 
