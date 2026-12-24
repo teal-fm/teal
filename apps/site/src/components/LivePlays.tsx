@@ -54,7 +54,7 @@ export function LivePlays({
   initial: PlaysWithProfiles;
   limit?: number;
 }) {
-  const { plays, profiles, status, paused, setPaused, replace } =
+  const { plays, profiles, status, paused, setPaused, replace, replaceOthers } =
     useLivePlays(initial, limit);
 
   return (
@@ -91,6 +91,7 @@ export function LivePlays({
               profiles={profiles}
               className={play.live ? "play-in" : ""}
               onChange={(next) => replace(play.uri, next)}
+              onOthers={replaceOthers}
             />
           ))}
         </ul>

@@ -12,6 +12,7 @@ import {
   profilePath,
   timeAgo,
 } from "~/lib/format";
+import { withDetails } from "~/lib/matching";
 import { parseAtUri } from "~/lib/records";
 import type { Play, Profiles } from "~/lib/types";
 import { Avatar } from "./Avatar";
@@ -30,9 +31,11 @@ const listenParams = (play: Play) => ({
 function EditButton({
   play,
   onChange,
+  onOthers,
 }: {
   play: Play;
   onChange: (play: Play | null) => void;
+  onOthers?: (uris: string[], next: Play) => void;
 }) {
   const owns = useOwns(play.did);
   const [editing, setEditing] = useState(false);
@@ -57,6 +60,7 @@ function EditButton({
             setEditing(false);
             onChange(next);
           }}
+          onOthers={onOthers}
         />
       )}
     </>
@@ -69,6 +73,7 @@ export function PlayRow({
   className = "",
   onChange,
   showTime,
+  onOthers,
 }: {
   play: Play;
   profiles?: Profiles;
@@ -77,6 +82,8 @@ export function PlayRow({
   showTime?: boolean;
   /** Called with the edited play, or null once it's deleted. */
   onChange?: (play: Play | null) => void;
+  /** Called with the URIs of other plays given the same details as `next`. */
+  onOthers?: (uris: string[], next: Play) => void;
 }) {
   const profile = profiles?.[play.did];
   const artist = play.artists[0];
@@ -123,7 +130,9 @@ export function PlayRow({
           </Link>
         )}
         <div className="flex items-center gap-1">
-          {onChange && <EditButton play={play} onChange={onChange} />}
+          {onChange && (
+            <EditButton play={play} onChange={onChange} onOthers={onOthers} />
+          )}
           <Link
             to="/listen/$actor/$rkey"
             params={listenParams(play)}
@@ -207,6 +216,16 @@ export function PlayList({
       })),
     );
 
+  const changeOthers = (uris: string[], next: Play) =>
+    setPages((current) =>
+      current.map((page) => ({
+        ...page,
+        plays: page.plays.map((play) =>
+          uris.includes(play.uri) ? withDetails(play, next) : play,
+        ),
+      })),
+    );
+
   // Newest first already, so each day's plays are next to each other.
   const groups: [string, Play[]][] = byDay ? [] : [["", plays]];
   if (byDay)
@@ -239,6 +258,7 @@ export function PlayList({
                   change(play.uri, next);
                   onEdit?.();
                 }}
+                onOthers={changeOthers}
               />
             ))}
           </ul>

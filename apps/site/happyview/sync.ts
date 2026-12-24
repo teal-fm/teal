@@ -23,6 +23,7 @@ const PLAY_COLLECTIONS = ["fm.teal.feed.play", "fm.teal.alpha.feed.play"];
 const PROCEDURES = new Set([
   "fm.teal.site.createPlays",
   "fm.teal.site.updatePlay",
+  "fm.teal.site.updateMatchingPlays",
   "fm.teal.site.deletePlay",
   "fm.teal.site.exportPlays",
 ]);
