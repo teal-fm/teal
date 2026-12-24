@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useBlocker } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 
 import { useAuth } from "~/lib/auth";
@@ -77,12 +77,22 @@ function TrackPicker({ album }: { album: MbTracklist }) {
   const saving = useRef(false);
 
   const tried = batch !== undefined;
-  const [frozen, setFrozen] = useState(false);
   useEffect(() => {
-    if (frozen) return;
+    if (tried) return;
     const timer = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(timer);
-  }, [frozen]);
+  }, [tried]);
+
+  // The rest would still save, but nobody would see it if they didn't.
+  const busy = batch?.state === "saving";
+  useBlocker({
+    shouldBlockFn: () =>
+      !window.confirm(
+        "Your listens are still saving. If you leave, you won't see whether they all made it. Leave anyway?",
+      ),
+    enableBeforeUnload: busy,
+    disabled: !busy,
+  });
 
   const chosen = tracks.filter((track) => picked.has(track.id));
   const at = mode === "finished" ? now : new Date(startedAt).getTime();
@@ -115,7 +125,6 @@ function TrackPicker({ album }: { album: MbTracklist }) {
   async function save(next: Batch) {
     if (saving.current) return;
     saving.current = true;
-    setFrozen(true);
     let current: Batch = { ...next, state: "saving", message: undefined };
     setBatch(current);
     const message = await saveListens(
@@ -379,34 +388,20 @@ function TrackPicker({ album }: { album: MbTracklist }) {
               : "Add listens"}
           </button>
         ) : (
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            <button
-              type="button"
-              onClick={() => void save(batch)}
-              disabled={batch.state === "saving"}
-              className={button}
-            >
-              {batch.state === "saving" ? (
-                <span role="status">
-                  Saving… {batch.saved} of {batch.listens.length}
-                </span>
-              ) : (
-                "Try again"
-              )}
-            </button>
-            {batch.state === "stopped" && (
-              <button
-                type="button"
-                onClick={() => {
-                  toggle([...savedIds], false);
-                  setBatch(undefined);
-                }}
-                className={`text-sm ${link}`}
-              >
-                Make changes
-              </button>
+          <button
+            type="button"
+            onClick={() => void save(batch)}
+            disabled={batch.state === "saving"}
+            className={button}
+          >
+            {batch.state === "saving" ? (
+              <span role="status">
+                Saving… {batch.saved} of {batch.listens.length}
+              </span>
+            ) : (
+              "Try again"
             )}
-          </div>
+          </button>
         )}
       </div>
     </div>

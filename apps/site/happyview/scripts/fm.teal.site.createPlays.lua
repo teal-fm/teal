@@ -3,8 +3,6 @@
 -- it was played and what it is, so sending the same one again changes nothing:
 -- after a failure the caller can safely send them all once more.
 local MAX_LISTENS = 20
--- Room for a visitor's clock running ahead.
-local CLOCK_SKEW = 60
 
 -- The play lexicons cap names at 256 bytes.
 local function name_input(value, what)
@@ -34,9 +32,15 @@ local function record_of(listen)
   if type(listen) ~= "table" then error("That isn't a listen.", 0) end
   local track = name_input(listen.trackName, "Track names")
   if not track then error("A listen needs a track name.", 0) end
-  local played = type(listen.playedTime) == "string" and parse_time(listen.playedTime)
-  if not played then error("A listen needs the date and time it was played.", 0) end
-  if played > os.time() + CLOCK_SKEW then error("A listen can't be in the future.", 0) end
+  -- parse_time forgives what clients write; here it has to read back the same,
+  -- which leaves out dates like 31 February.
+  local time = listen.playedTime
+  local utc = type(time) == "string" and string.match(time, "^(%d+%-%d%d%-%d%dT%d%d:%d%d:%d%d)%.?%d*Z$")
+  local played = utc and parse_time(time)
+  if not played or iso(played) ~= utc .. "Z" then
+    error("A listen needs the date and time it was played, in UTC.", 0)
+  end
+  if played > os.time() then error("A listen can't be in the future.", 0) end
 
   local duration = listen.duration
   if duration ~= nil and (math.type(duration) ~= "integer" or duration < 1 or duration > 86400) then

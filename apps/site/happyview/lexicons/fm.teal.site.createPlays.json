@@ -46,7 +46,7 @@
         "playedTime": {
           "type": "string",
           "format": "datetime",
-          "description": "When playback began, which can't be in the future. Kept to the second."
+          "description": "When playback began, in UTC, which can't be in the future. Kept to the second."
         },
         "duration": {
           "type": "integer",
