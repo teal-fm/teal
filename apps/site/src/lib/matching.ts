@@ -83,6 +83,16 @@ export interface Change {
 
 const bare = (id?: string) => id?.replace(/^mbid:/i, "").toLowerCase() || "";
 
+const sameList = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((item, i) => item.trim() === b[i].trim());
+
+/** Which artist has which ID, as text to compare. Unlinked ones at the end don't count. */
+const artistLinks = ({ artists, artistMbIds }: Play) =>
+  artists
+    .map((_, i) => bare(artistMbIds?.[i]))
+    .join(",")
+    .replace(/,+$/, "");
+
 /** What an edit changes, in words. Empty when it changes nothing. */
 export function changesBetween(before: Play, after: Play): Change[] {
   const changes: Change[] = [];
@@ -101,22 +111,22 @@ export function changesBetween(before: Play, after: Play): Change[] {
   };
   text("Track", before.trackName, after.trackName);
   text("Track subtitle", before.trackDiscriminant, after.trackDiscriminant);
-  text("Artists", before.artists.join(", "), after.artists.join(", "));
+  if (!sameList(before.artists, after.artists)) {
+    // "A, B" can be one artist or two, so say which when that's all that differs.
+    const quote = before.artists.join(", ") === after.artists.join(", ");
+    const names = (artists: string[]) =>
+      artists.map((name) => (quote ? `“${name}”` : name)).join(", ");
+    changes.push({
+      label: "Artists",
+      before: names(before.artists),
+      after: names(after.artists),
+    });
+  }
   text("Album", before.releaseName, after.releaseName);
   text("Album subtitle", before.releaseDiscriminant, after.releaseDiscriminant);
   link("MusicBrainz track", before.recordingMbId, after.recordingMbId);
   link("MusicBrainz album", before.releaseMbId, after.releaseMbId);
-  link(
-    "MusicBrainz artists",
-    before.artists
-      .map((_, i) => bare(before.artistMbIds?.[i]))
-      .join(" ")
-      .trim(),
-    after.artists
-      .map((_, i) => bare(after.artistMbIds?.[i]))
-      .join(" ")
-      .trim(),
-  );
+  link("MusicBrainz artists", artistLinks(before), artistLinks(after));
 
   return changes;
 }

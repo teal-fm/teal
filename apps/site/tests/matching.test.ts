@@ -9,6 +9,7 @@ import {
   type MatchingBatch,
   type Outcomes,
 } from "../src/lib/matching.ts";
+import type { Play } from "../src/lib/types.ts";
 
 const batch = (over: Partial<MatchingBatch>): MatchingBatch => ({
   updated: [],
@@ -129,5 +130,39 @@ test("other listens take the new details and keep the rest", () => {
       { ...other, recordingMbId: `mbid:${id}` },
     ),
     [],
+  );
+});
+
+test("notices an artist credit being split, merged or relinked", () => {
+  const play: Play = {
+    uri: "at://did:plc:a/fm.teal.feed.play/1",
+    did: "did:plc:a",
+    trackName: "The Boxer",
+    artists: ["Simon, Garfunkel"],
+  };
+  const split = { ...play, artists: ["Simon", "Garfunkel"] };
+  const one = "“Simon, Garfunkel”";
+  const two = "“Simon”, “Garfunkel”";
+  assert.deepEqual(changesBetween(play, split), [
+    { label: "Artists", before: one, after: two },
+  ]);
+  assert.deepEqual(changesBetween(split, play), [
+    { label: "Artists", before: two, after: one },
+  ]);
+  const id = "mbid:a74b1b7f-71a5-4011-9441-d0b5e4122711";
+  assert.deepEqual(
+    changesBetween(
+      { ...split, artistMbIds: [id, ""] },
+      { ...split, artistMbIds: ["", id] },
+    ).map((change) => change.label),
+    ["MusicBrainz artists"],
+  );
+  // Adding an unlinked artist doesn't change what's linked.
+  assert.deepEqual(
+    changesBetween(
+      { ...play, artists: ["Simon"], artistMbIds: [id] },
+      { ...split, artistMbIds: [id, ""] },
+    ),
+    [{ label: "Artists", before: "Simon", after: "Simon, Garfunkel" }],
   );
 });
