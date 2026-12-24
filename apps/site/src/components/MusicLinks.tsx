@@ -1,14 +1,30 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 
 import type { LibrarySearch } from "~/lib/library";
 import type { Music } from "~/lib/types";
+
+/** Shared listen rows normally open public pages. Inside a library they
+ * follow its owner, dates and any album the tracks are limited to. */
+export const LibraryLinks = createContext<{
+  handle: string;
+  search: LibrarySearch;
+  release?: string;
+} | null>(null);
 
 /**
  * Links to the artist, track and album pages. Those are found by the play's
  * first artist, so without one the text stays plain.
  */
 export function ArtistLink({ artist }: { artist: string }) {
+  const library = useContext(LibraryLinks);
+  if (library)
+    return (
+      <LibraryLink {...library} music={{ artist }}>
+        {artist}
+      </LibraryLink>
+    );
+
   return (
     <Link to="/artist/$artist" params={{ artist }} className="hover:underline">
       {artist}
@@ -23,7 +39,14 @@ export function TrackLink({
   artist?: string;
   track: string;
 }) {
+  const library = useContext(LibraryLinks);
   if (!artist) return track;
+  if (library)
+    return (
+      <LibraryLink {...library} music={{ artist, track, release: library.release }}>
+        {track}
+      </LibraryLink>
+    );
 
   return (
     <Link
@@ -43,7 +66,14 @@ export function AlbumLink({
   artist?: string;
   album: string;
 }) {
+  const library = useContext(LibraryLinks);
   if (!artist) return album;
+  if (library)
+    return (
+      <LibraryLink {...library} music={{ artist, release: album }}>
+        {album}
+      </LibraryLink>
+    );
 
   return (
     <Link
@@ -56,15 +86,21 @@ export function AlbumLink({
   );
 }
 
-/** A play's artists. Only the first has its plays counted, so only it links. */
+/** Public lists link only the primary artist, whose ranking counts the play. */
 export function ArtistNames({ artists }: { artists: string[] }) {
+  const library = useContext(LibraryLinks);
   const [first, ...rest] = artists;
   if (!first) return "Unknown artist";
 
   return (
     <>
       <ArtistLink artist={first} />
-      {rest.map((name) => `, ${name}`).join("")}
+      {rest.map((name, index) => (
+        <span key={index}>
+          {", "}
+          {library ? <ArtistLink artist={name} /> : name}
+        </span>
+      ))}
     </>
   );
 }

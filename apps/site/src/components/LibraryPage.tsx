@@ -29,7 +29,7 @@ import { DateRangePicker } from "./DateRangePicker";
 import { Header } from "./Header";
 import { HistoryChart } from "./HistoryChart";
 import { LibraryRanking } from "./LibraryRanking";
-import { LibraryLink } from "./MusicLinks";
+import { LibraryLink, LibraryLinks } from "./MusicLinks";
 import { PlayList } from "./PlayList";
 
 const TAB_LABELS: Record<LibraryTab, string> = {
@@ -216,7 +216,11 @@ function MusicHeader({
           )}
           {track && release && (
             <p className="mt-1 break-words text-sm text-neutral-600 dark:text-teal-100/60">
-              Only listens on {names?.releaseName ?? release}.{" "}
+              Only listens on{" "}
+              <LibraryLink handle={handle} search={range} music={{ artist, release }}>
+                {names?.releaseName ?? release}
+              </LibraryLink>
+              .{" "}
               <LibraryLink
                 handle={handle}
                 search={range}
@@ -452,17 +456,25 @@ export function LibraryPage({
                 {/* Hidden tabs stay mounted, and keep the pages they've loaded. */}
                 <div hidden={tab !== "listens"}>
                   {listens.data ? (
-                    <PlayList
-                      key={key}
-                      initial={listens.data}
-                      filter={filter}
-                      empty="No listens in this date range."
-                      byDay
-                      onEdit={(count) => {
-                        setListed({ key, count });
-                        setEdits((n) => n + 1);
+                    <LibraryLinks
+                      value={{
+                        handle: profilePath(profile, did),
+                        search: rangeSearch(search),
+                        release: music?.release,
                       }}
-                    />
+                    >
+                      <PlayList
+                        key={key}
+                        initial={listens.data}
+                        filter={filter}
+                        empty="No listens in this date range."
+                        byDay
+                        onEdit={(count) => {
+                          setListed({ key, count });
+                          setEdits((n) => n + 1);
+                        }}
+                      />
+                    </LibraryLinks>
                   ) : (
                     <Pending what="the listens" {...listens} />
                   )}

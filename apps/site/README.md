@@ -205,7 +205,7 @@ changes how it fills `teal_play_facts`, backfill again to rebuild existing rows.
   the bounds they used, and the site refuses one that doesn't match: scripts from
   before this page ignore them. A date that isn't real, or a from after the to,
   gets a message instead of listens.
-  Rankings keep the dates and open this listener's library under
+  Rankings and listen rows keep the dates and open this listener's library under
   `/artist/$artist`, `/album/$artist/$album` or `/track/$artist/$track`.
   Tracks opened from an album count only that album (`?album=…`) until
   you choose Show all. Signed-in visitors can also open their own history
@@ -214,7 +214,7 @@ changes how it fills `teal_play_facts`, backfill again to rebuild existing rows.
 - `/artist/$artist`, `/track/$artist/$track`, `/album/$artist/$album`: who
   listens to it most, its top tracks and albums, and its latest listens. Music
   is found by name, in any case, and a play counts towards its first artist
-  only. Names outside library rankings link here.
+  only. Names outside libraries link here.
   Albums are the exception. Plays don't say who an album is by, so
   `album_rows` in `prelude.lua` works it out from guest credits, MusicBrainz,
   and how many artists share the album. A compilation is one album by Various
