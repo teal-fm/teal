@@ -45,17 +45,21 @@ const changed = (value: string, before = "") =>
  * MusicBrainz recording, release and artists it's linked to. `onDone` gets
  * the edited play, or null once it's deleted. The same edit can go to all their
  * other plays with the same details: `onOthers` gets those as they're updated.
+ * `onSaved` is for whatever counts plays, and comes once per save, deletion or
+ * run through the others, whose outcome can stay open long after.
  */
 export function PlayEditor({
   play,
   onDone,
   onOthers,
+  onSaved,
   onClose,
 }: {
   play: Play;
   onDone: (play: Play | null) => void;
   /** Called with the URIs of other plays that now have the details of `next`. */
   onOthers?: (uris: string[], next: Play) => void;
+  onSaved?: () => void;
   onClose: () => void;
 }) {
   const { call } = useAuth();
@@ -185,6 +189,7 @@ export function PlayEditor({
         }
       }
       await call("fm.teal.site.updatePlay", { uri: play.uri, ...edit });
+      onSaved?.();
       onDone(next);
     });
   }
@@ -229,6 +234,7 @@ export function PlayEditor({
     }
     void run("delete", async () => {
       await call("fm.teal.site.deletePlay", { uri: play.uri });
+      onSaved?.();
       onDone(null);
     });
   }
@@ -256,6 +262,7 @@ export function PlayEditor({
           play={play}
           {...review}
           onUpdated={(uris) => onOthers?.(uris, review.next)}
+          onSaved={onSaved}
           onBack={() => setReview(undefined)}
           onFinished={() => {
             // Closed while the last request was out.

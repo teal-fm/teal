@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { Avatar } from "~/components/Avatar";
@@ -161,7 +161,10 @@ function LibraryPage() {
 
   const preset = from || to ? undefined : (chosen ?? DEFAULT_PRESET);
   const error = preset ? undefined : dateRangeError({ from, to });
-  const days = preset ? daysOfPreset(preset) : { from, to };
+  // Worked out once: refreshing after an edit made past midnight would
+  // otherwise move the range, and take the open editor away with the list.
+  const presetDays = useMemo(() => preset && daysOfPreset(preset), [preset]);
+  const days = presetDays ?? { from, to };
   const range = { did, ...(error ? {} : playTimesOf(days)) };
   const key = `${did} ${range.since} ${range.until}`;
 

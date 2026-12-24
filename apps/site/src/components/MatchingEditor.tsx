@@ -48,6 +48,7 @@ export function MatchingEditor({
   count,
   match,
   onUpdated,
+  onSaved,
   onBack,
   onFinished,
   onClose,
@@ -63,6 +64,8 @@ export function MatchingEditor({
   /** Called with the URIs of the other listens as they're updated. */
   onUpdated: (uris: string[]) => void;
   onBack: () => void;
+  /** Called once each run ends, however it does, if it may have saved anything. */
+  onSaved?: () => void;
   /** Called once every listen is dealt with, this one included. */
   onFinished: () => void;
   onClose: () => void;
@@ -93,6 +96,7 @@ export function MatchingEditor({
     setState("running");
     setStopped(undefined);
     setError(undefined);
+    let saved = false;
     const send = (extra: { cursor?: string; finish?: true }) =>
       call<MatchingBatch>("fm.teal.site.updateMatchingPlays", {
         uri: play.uri,
@@ -108,6 +112,7 @@ export function MatchingEditor({
         (batch) => {
           setTotals(tally(outcomes.current));
           onUpdated(batch.updated);
+          saved ||= batch.updated.length > 0;
         },
       );
       const done = tally(outcomes.current);
@@ -127,11 +132,16 @@ export function MatchingEditor({
             : "The listen you're editing couldn't be updated.",
         );
       }
+      saved = true;
       setState("finished");
       onFinished();
     } catch (cause) {
+      // A request that failed on the way back may have saved some.
+      saved = true;
       setError(cause instanceof Error ? cause.message : String(cause));
       setState("partial");
+    } finally {
+      if (saved) onSaved?.();
     }
   }
 
