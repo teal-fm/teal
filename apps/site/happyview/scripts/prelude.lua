@@ -551,3 +551,50 @@ local function range_filter(query, bind)
   end
   return sql
 end
+
+-- Libraries -----------------------------------------------------------------
+
+-- FROM and WHERE for one account's plays in a query's since and until, or nil
+-- and a refusal.
+local function actor_plays(query, period, bind)
+  local range, refused = range_filter(query, bind)
+  if not range then return nil, refused end
+  return " FROM teal_play_facts p WHERE p.listener_id = (SELECT id FROM teal_listeners WHERE did = "
+    .. bind(query.did) .. ")" .. period_filter(period, bind) .. range
+end
+
+-- What `query` narrows an account's library to: { artist, track, release }, or
+-- nil when it's all of it. Answers repeat it, so the site can tell that a
+-- script older than it ignored it.
+local function library_music(query)
+  local artist = str(query.artist)
+  if not artist then return nil end
+  return { artist = artist, track = str(query.track), release = str(query.release) }
+end
+
+-- The SQL that narrows `period`'s plays, or the range's, to that music, and for
+-- an album who it's by. An album is the one the account's own ranking has under
+-- that name for the same plays, so both count the same ones; album_rows never
+-- looks across album names, so reading only this one's gives the same answer.
+-- One the ranking doesn't have, such as a compilation when only one of its
+-- artists is in the range, is matched as on its own page. Only call this once
+-- actor_plays has taken the range.
+local function library_filter(query, period, bind)
+  local music = library_music(query)
+  if not music then return "" end
+  if music.release and not music.track then
+    local args, own = new_params()
+    local plays = actor_plays(query, period, own) .. " AND " .. same_name("p.release_name", own(music.release))
+    local album = db.raw(album_rows(plays, true) .. [[
+      SELECT json_agg(key)::text AS members, bool_and(key <> lower(label))::integer AS credit_only,
+        (array_agg(label ORDER BY plays DESC, label))[1] AS artist
+      FROM credited WHERE lower(label) = lower(]] .. own(music.artist) .. ")", args)[1]
+    if album and str(album.members) then
+      return " AND " .. same_name("p.release_name", bind(music.release))
+        .. " AND lower(p.artist) IN (SELECT json_array_elements_text(" .. bind(album.members) .. "::json))",
+        { artist = album.artist, creditOnly = tonumber(album.credit_only) == 1 or nil }
+    end
+    return music_filter(music, bind), album_of(music.artist, music.release) or {}
+  end
+  return music_filter(music, bind), {}
+end

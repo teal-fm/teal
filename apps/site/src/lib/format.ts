@@ -70,6 +70,9 @@ export function duration(seconds: number) {
   return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 }
 
+export const libraryTitle = (profile: Profile | undefined) =>
+  `${profile ? displayName(profile, profile.did) : "Listener"}'s library`;
+
 export function profilePath(
   profile: Pick<Profile, "did" | "handle"> | undefined,
   did: string,

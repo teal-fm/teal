@@ -161,8 +161,8 @@ export function PlayList({
   showPeople?: boolean;
   /** Puts the plays under a heading for each of the viewer's local days. Only for lists the browser loads. */
   byDay?: boolean;
-  /** Called once a play has been edited or deleted. */
-  onEdit?: () => void;
+  /** Called once a play has been edited or deleted, with how many were listed. */
+  onEdit?: (listed: number) => void;
   empty?: string;
 }) {
   const [pages, setPages] = useState([initial]);
@@ -177,6 +177,7 @@ export function PlayList({
 
   const last = pages[pages.length - 1];
   const plays = pages.flatMap((page) => page.plays);
+  const listed = plays.length;
   const profiles = showPeople
     ? Object.assign({}, ...pages.map((page) => page.profiles))
     : undefined;
@@ -189,7 +190,10 @@ export function PlayList({
       const page = await getPlays({
         data: { ...filter, cursor: last.cursor },
       });
-      setPages((current) => [...current, page]);
+      // Unless the list has been read again since, and no longer ends there.
+      setPages((current) =>
+        current.at(-1)?.cursor === last.cursor ? [...current, page] : current,
+      );
     } catch {
       setError(true);
     } finally {
@@ -237,7 +241,7 @@ export function PlayList({
                 showTime={byDay}
                 onChange={(next) => {
                   change(play.uri, next);
-                  onEdit?.();
+                  onEdit?.(listed);
                 }}
               />
             ))}

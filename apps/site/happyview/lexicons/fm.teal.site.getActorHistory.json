@@ -16,6 +16,18 @@
             "type": "string",
             "format": "did"
           },
+          "artist": {
+            "type": "string",
+            "description": "Only plays with this first artist. Names match in any case."
+          },
+          "track": {
+            "type": "string",
+            "description": "Only the artist's track by this name. Ignored without artist."
+          },
+          "release": {
+            "type": "string",
+            "description": "Only this album, by the artist it has in the account's releases ranking for the same plays. With track, only the track's plays on it. Ignored without artist."
+          },
           "since": {
             "type": "string",
             "format": "datetime",
@@ -56,6 +68,11 @@
             "until": {
               "type": "string",
               "format": "datetime"
+            },
+            "music": {
+              "type": "ref",
+              "ref": "fm.teal.site.defs#libraryMusic",
+              "description": "The artist, track and release asked for."
             },
             "timeZone": {
               "type": "string"

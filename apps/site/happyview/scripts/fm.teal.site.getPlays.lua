@@ -19,10 +19,14 @@ function handle()
   if actor then
     sql = sql .. " AND p.listener_id = (SELECT id FROM teal_listeners WHERE did = " .. bind(actor) .. ")"
   end
-  sql = sql .. music_filter(params, bind)
   local range, refused = range_filter(params, bind)
   if not range then return refused end
   sql = sql .. range
+  -- An account's library matches an album its own way; see library_filter.
+  local library = actor and (params.library == true or params.library == "true")
+  sql = sql .. (library
+    and with_schema(function() return (library_filter(params, "all", bind)) end)
+    or music_filter(params, bind))
 
   local cursor = str(params.cursor)
   if cursor then
@@ -51,6 +55,7 @@ function handle()
   return {
     since = params.since,
     ["until"] = params["until"],
+    music = library and library_music(params) or nil,
     plays = toarray(plays),
     cursor = (#rows == limit and last) and (iso(tonumber(last.played_at)) .. "|" .. last.rkey) or nil,
   }

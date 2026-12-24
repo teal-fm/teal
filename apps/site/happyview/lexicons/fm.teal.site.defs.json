@@ -78,6 +78,16 @@
         },
         "plays": { "type": "integer" }
       }
+    },
+    "libraryMusic": {
+      "type": "object",
+      "description": "What an account's library is narrowed to, as it was asked for.",
+      "required": ["artist"],
+      "properties": {
+        "artist": { "type": "string" },
+        "track": { "type": "string" },
+        "release": { "type": "string" }
+      }
     }
   }
 }

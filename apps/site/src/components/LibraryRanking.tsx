@@ -7,15 +7,17 @@ import {
   type Ranking,
 } from "~/lib/api";
 import { count, plural } from "~/lib/format";
+import type { LibrarySearch } from "~/lib/library";
 import type {
   ActorStats,
   ArtistStat,
+  Music,
   ReleaseStat,
   TrackStat,
 } from "~/lib/types";
 import { Empty } from "./Card";
 import { Cover } from "./Cover";
-import { AlbumLink, ArtistLink, TrackLink } from "./MusicLinks";
+import { LibraryLink } from "./MusicLinks";
 
 type Item = ArtistStat | TrackStat | ReleaseStat;
 
@@ -24,11 +26,29 @@ const keyOf = (item: Item) =>
     ? item.name
     : `${"trackName" in item ? item.trackName : item.releaseName}\u0000${item.artist}`;
 
-function Name({ item }: { item: Item }) {
+function Name({
+  item,
+  library,
+  music,
+}: {
+  item: Item;
+  library: { handle: string; search: LibrarySearch };
+  music?: Music;
+}) {
+  const { artist } = "name" in item ? { artist: item.name } : item;
+  // Each opens on what was counted here: from an album, a track's plays on it.
+  const link = (name: string, of: Omit<Music, "artist">) =>
+    artist ? (
+      <LibraryLink {...library} music={{ artist, ...of }}>
+        {name}
+      </LibraryLink>
+    ) : (
+      name
+    );
   if ("name" in item)
     return (
       <span className="min-w-0 truncate font-medium">
-        <ArtistLink artist={item.name} />
+        {link(item.name, {})}
       </span>
     );
 
@@ -37,19 +57,19 @@ function Name({ item }: { item: Item }) {
       <Cover releaseMbId={item.releaseMbId} size={36} />
       <span className="min-w-0">
         <span className="block truncate font-medium">
-          {"trackName" in item ? (
-            <TrackLink artist={item.artist} track={item.trackName} />
-          ) : (
-            <AlbumLink artist={item.artist} album={item.releaseName} />
-          )}
+          {"trackName" in item
+            ? link(item.trackName, {
+                track: item.trackName,
+                release: music?.release,
+              })
+            : link(item.releaseName, { release: item.releaseName })}
         </span>
-        {item.artist && (
+        {/* The page's own artist needn't be on every row. */}
+        {artist && artist.toLowerCase() !== music?.artist.toLowerCase() && (
           <span className="block truncate text-sm text-neutral-600 dark:text-teal-100/60">
-            {"creditOnly" in item && item.creditOnly ? (
-              item.artist
-            ) : (
-              <ArtistLink artist={item.artist} />
-            )}
+            {"creditOnly" in item && item.creditOnly
+              ? artist
+              : link(artist, {})}
           </span>
         )}
       </span>
@@ -59,11 +79,16 @@ function Name({ item }: { item: Item }) {
 
 /** A range's whole ranking of artists, albums or tracks, a page at a time. */
 export function LibraryRanking({
+  handle,
+  search,
   range,
   kind,
   first,
   total,
 }: {
+  handle: string;
+  /** The range in the URL, for the entries' links. */
+  search: LibrarySearch;
   range: LibraryQuery;
   kind: Ranking;
   /** The first page, which the rest carry on from. */
@@ -98,7 +123,14 @@ export function LibraryRanking({
     }
   }
 
-  if (items.length === 0) return <Empty>Nothing in this date range.</Empty>;
+  if (items.length === 0)
+    return (
+      <Empty>
+        {kind === "releases" && range.music
+          ? "No albums by this artist in this date range."
+          : "Nothing in this date range."}
+      </Empty>
+    );
 
   return (
     <>
@@ -109,7 +141,11 @@ export function LibraryRanking({
               {i + 1}
             </span>
             <div className="flex min-w-0 flex-1 items-center gap-3">
-              <Name item={item} />
+              <Name
+                item={item}
+                library={{ handle, search }}
+                music={range.music}
+              />
             </div>
             <div className="flex w-24 shrink-0 items-center gap-2 sm:w-44">
               <span aria-hidden className="block flex-1">

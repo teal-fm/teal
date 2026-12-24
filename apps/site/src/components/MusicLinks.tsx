@@ -1,4 +1,8 @@
+import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
+
+import type { LibrarySearch } from "~/lib/library";
+import type { Music } from "~/lib/types";
 
 /**
  * Links to the artist, track and album pages. Those are found by the play's
@@ -62,5 +66,57 @@ export function ArtistNames({ artists }: { artists: string[] }) {
       <ArtistLink artist={first} />
       {rest.map((name) => `, ${name}`).join("")}
     </>
+  );
+}
+
+/**
+ * Links to an artist, album or track within someone's library. `search` is the
+ * range to open it on.
+ */
+export function LibraryLink({
+  handle,
+  music: { artist, track, release },
+  search,
+  className = "hover:underline",
+  children,
+}: {
+  handle: string;
+  music: Music;
+  search: LibrarySearch;
+  className?: string;
+  children: ReactNode;
+}) {
+  if (track)
+    return (
+      <Link
+        to="/profile/$handle/library/track/$artist/$track"
+        params={{ handle, artist, track }}
+        search={{ ...search, album: release }}
+        className={className}
+      >
+        {children}
+      </Link>
+    );
+  if (release)
+    return (
+      <Link
+        to="/profile/$handle/library/album/$artist/$album"
+        params={{ handle, artist, album: release }}
+        search={search}
+        className={className}
+      >
+        {children}
+      </Link>
+    );
+
+  return (
+    <Link
+      to="/profile/$handle/library/artist/$artist"
+      params={{ handle, artist }}
+      search={search}
+      className={className}
+    >
+      {children}
+    </Link>
   );
 }

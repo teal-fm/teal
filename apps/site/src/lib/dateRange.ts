@@ -12,7 +12,8 @@ export interface DateRange {
 export const FIRST_DAY = "2000-01-01";
 export const LAST_DAY = "2100-12-31";
 
-const text = (value: unknown) =>
+/** Text from a URL's search, which the router reads as JSON: ?album=1989 is a number. */
+export const searchText = (value: unknown) =>
   value === undefined || value === ""
     ? undefined
     : typeof value === "string"
@@ -20,8 +21,8 @@ const text = (value: unknown) =>
       : JSON.stringify(value);
 
 export function dateRangeOf(search: Record<string, unknown>): DateRange {
-  const from = text(search.from);
-  const to = text(search.to);
+  const from = searchText(search.from);
+  const to = searchText(search.to);
 
   return { ...(from && { from }), ...(to && { to }) };
 }

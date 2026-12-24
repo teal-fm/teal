@@ -25,6 +25,18 @@
             "format": "datetime",
             "description": "Only plays before this time, whatever the period. Same format as since."
           },
+          "artist": {
+            "type": "string",
+            "description": "Only plays with this first artist. Names match in any case."
+          },
+          "track": {
+            "type": "string",
+            "description": "Only the artist's track by this name. Ignored without artist."
+          },
+          "release": {
+            "type": "string",
+            "description": "Only this album, by the artist it has in the account's releases ranking for the same plays. With track, only the track's plays on it. Ignored without artist."
+          },
           "only": {
             "type": "string",
             "enum": ["artists", "tracks", "releases"],
@@ -62,17 +74,36 @@
             "period": { "type": "string" },
             "since": { "type": "string", "format": "datetime" },
             "until": { "type": "string", "format": "datetime" },
+            "music": {
+              "type": "ref",
+              "ref": "fm.teal.site.defs#libraryMusic",
+              "description": "The artist, track and release asked for."
+            },
+            "about": {
+              "type": "object",
+              "description": "Names and cover of that music, as the account's plays usually have them. Only on the first page.",
+              "properties": {
+                "artist": { "type": "string" },
+                "creditOnly": {
+                  "type": "boolean",
+                  "description": "Set when an album's artist is only a credit, such as Various Artists."
+                },
+                "trackName": { "type": "string" },
+                "releaseName": { "type": "string" },
+                "releaseMbId": { "type": "string" }
+              }
+            },
             "totalPlays": { "type": "integer" },
             "totalArtists": {
               "type": "integer",
-              "description": "Entries in the all-time ranking, as are totalTracks and totalReleases. May lag totalPlays by a few minutes. Absent when offset, since or until is set."
+              "description": "Entries in the all-time ranking, as are totalTracks and totalReleases. May lag totalPlays by a few minutes. Absent when offset, since, until or artist is set."
             },
             "totalTracks": { "type": "integer" },
             "totalReleases": { "type": "integer" },
             "plays": { "type": "integer" },
             "artistCount": {
               "type": "integer",
-              "description": "Entries in this period's ranking, as are trackCount and releaseCount. Absent when offset is set."
+              "description": "Entries in this period's ranking, as are trackCount and releaseCount. Absent when offset is set, and for rankings the music asked for doesn't have."
             },
             "trackCount": { "type": "integer" },
             "releaseCount": { "type": "integer" },
