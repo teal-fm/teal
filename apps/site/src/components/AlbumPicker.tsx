@@ -172,7 +172,7 @@ export function AlbumSearch() {
           ? `That's a link to a ${pasted.kind}, not an album.`
           : "Searches MusicBrainz. You can paste a link to an album there too. For one song, find an album or single it's on."}
       </p>
-      <Found {...albums}>
+      <Found key={text} {...albums}>
         {(found) =>
           found.length === 0 ? (
             <Empty>No albums found.</Empty>

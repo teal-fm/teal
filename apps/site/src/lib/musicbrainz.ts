@@ -102,9 +102,12 @@ async function get<T>(
     if (response.ok) return (await response.json()) as T;
     if (response.status === 404 || response.status === 400)
       throw new MbNotFound();
-    // 503 means slow down, or that MusicBrainz is busy for everyone. The wait
-    // for the next slot is as long as it asks for.
-    if (response.status >= 500 && attempt < tries) continue;
+    // 503 means slow down, or that MusicBrainz is busy for everyone. It asks
+    // for a second's pause from its reply.
+    if (response.status === 503 && attempt < tries) {
+      nextSlot = Math.max(nextSlot, Date.now() + 1000);
+      continue;
+    }
     throw new Error(
       response.status === 503
         ? "MusicBrainz is busy. Try again in a moment."
