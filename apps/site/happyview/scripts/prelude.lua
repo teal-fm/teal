@@ -195,18 +195,20 @@ local function album_rows(plays, borrow)
         lower(right(COALESCE(n.mbid, b.release_mbid), 36)) AS id
       FROM named n]] .. borrowed .. [[ WHERE n.artists > 1 AND n.key <> ''
     ), guests AS (
-      SELECT DISTINCT ON (g.album, g.key) g.album, g.key, o.key AS lead, o.artist AS lead_artist
-      FROM shared g JOIN shared o ON o.album = g.album AND length(o.key) < length(g.key)
+      -- Keeps everyone, guest or not. Postgres expects next to no guests, and
+      -- would compare every artist with every guest to join them back on.
+      SELECT DISTINCT ON (g.album, g.key) g.*,
+        COALESCE(o.key, g.key) AS lead, COALESCE(o.artist, g.artist) AS lead_artist
+      FROM shared g LEFT JOIN shared o ON o.album = g.album AND length(o.key) < length(g.key)
         AND starts_with(g.key, o.key)
         AND substr(g.key, length(o.key) + 1) ~ '^(,|;|/| & | and | x | × | with | feat| ft\M| \()'
       ORDER BY g.album, g.key, length(o.key)
     ), led AS (
-      SELECT s.*, COALESCE(l.lead, s.key) AS lead, COALESCE(l.lead_artist, s.artist) AS lead_artist,
+      SELECT s.*,
         CASE WHEN ]] .. title_key("r.title") .. " = " .. title_key("s.release_name") .. [[ THEN r.artist END AS credit,
         starts_with(s.first_track, ]] .. base_name("s.release_name") .. [[)
           AND starts_with(s.last_track, ]] .. base_name("s.release_name") .. [[) AS title_track
-      FROM shared s LEFT JOIN teal_releases r ON r.id = s.id
-        LEFT JOIN guests l ON l.album = s.album AND l.key = s.key
+      FROM guests s LEFT JOIN teal_releases r ON r.id = s.id
     ), leads AS (
       SELECT album, lead, max(lead_artist) AS name, sum(plays) AS plays, bool_and(title_track) AS title_track,
         (array_agg(credit ORDER BY plays DESC, credit) FILTER (WHERE credit IS NOT NULL))[1] AS credit,

@@ -46,7 +46,19 @@
             "did": { "type": "string", "format": "did" },
             "period": { "type": "string" },
             "totalPlays": { "type": "integer" },
+            "totalArtists": {
+              "type": "integer",
+              "description": "Entries in the all-time ranking, as are totalTracks and totalReleases. May lag totalPlays by a few minutes. Absent when offset is set."
+            },
+            "totalTracks": { "type": "integer" },
+            "totalReleases": { "type": "integer" },
             "plays": { "type": "integer" },
+            "artistCount": {
+              "type": "integer",
+              "description": "Entries in this period's ranking, as are trackCount and releaseCount. Absent when offset is set."
+            },
+            "trackCount": { "type": "integer" },
+            "releaseCount": { "type": "integer" },
             "artists": {
               "type": "array",
               "items": { "type": "ref", "ref": "fm.teal.site.defs#artist" }

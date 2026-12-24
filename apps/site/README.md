@@ -131,6 +131,9 @@ pnpm hv:sync login-client http://localhost:3005
 pnpm dev   # http://127.0.0.1:3005
 ```
 
+After changing `getActorStats` or `album_rows`, check a profile's counts against
+its rankings with [`happyview/actorStats.test.ts`](happyview/actorStats.test.ts).
+
 ### Production
 
 - **Site:** the `teal-site` Worker on Cloudflare, serving `teal.fm` (a custom
@@ -177,8 +180,10 @@ changes how it fills `teal_play_facts`, backfill again to rebuild existing rows.
 
 - `/`: the logo, handle search, the leaderboard (today, this week, this month
   or all time), the latest listens, and then the old landing page.
-- `/profile/$handle`: someone's listen counts, top artists, tracks and albums
-  for a period, and their listens, paged. Above them, a badge for each artist
+- `/profile/$handle`: how many listens, artists, albums and tracks someone has,
+  all time and in a period, their top artists, tracks and albums for it, and
+  their listens, paged. Each count is the length of its ranking. All-time ones
+  are cached for 15 minutes, because they read all of someone's plays. Above them, a badge for each artist
   they're the all-time #1 listener of: the three with the most listeners,
   then the rest behind "View all", with a tally first past ten. Only artists
   with at least three listeners count, and a tie goes to whoever listened
