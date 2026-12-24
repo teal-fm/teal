@@ -35,9 +35,9 @@ local function record_of(listen)
   -- parse_time forgives what clients write; here it has to read back the same,
   -- which leaves out dates like 31 February.
   local time = listen.playedTime
-  local utc = type(time) == "string" and string.match(time, "^(%d+%-%d%d%-%d%dT%d%d:%d%d:%d%d)%.?%d*Z$")
-  local played = utc and parse_time(time)
-  if not played or iso(played) ~= utc .. "Z" then
+  local utc = type(time) == "string" and string.gsub(time, "%.%d+Z$", "Z")
+  local played = utc and string.find(utc, "Z$") and parse_time(utc)
+  if not played or iso(played) ~= utc then
     error("A listen needs the date and time it was played, in UTC.", 0)
   end
   if played > os.time() then error("A listen can't be in the future.", 0) end
