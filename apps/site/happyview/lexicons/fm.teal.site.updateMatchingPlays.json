@@ -1,0 +1,96 @@
+{
+  "lexicon": 1,
+  "id": "fm.teal.site.updateMatchingPlays",
+  "description": "Makes the same edit to a batch of the caller's other plays that have exactly the details one play still has: track, artists, release, discriminants, MusicBrainz IDs and ISRC. Without an edit, only counts them. The play itself is only changed by a last call with finish, so everything can be repeated after an interruption.",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["uri"],
+          "properties": {
+            "uri": { "type": "string", "format": "at-uri" },
+            "from": {
+              "type": "ref",
+              "ref": "fm.teal.site.defs#play",
+              "description": "To count: the play as the caller sees it. Refused if its details have changed since."
+            },
+            "match": {
+              "type": "string",
+              "description": "To edit: the match that counting returned. Refused if the play's details have changed since."
+            },
+            "edit": {
+              "type": "ref",
+              "ref": "#edit",
+              "description": "The play's new details. Only what differs from its current ones is written to the others."
+            },
+            "finish": {
+              "type": "boolean",
+              "description": "Edit the play itself instead of the others."
+            },
+            "cursor": { "type": "string", "maxLength": 512 }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "description": "How many other plays match. Only without an edit."
+            },
+            "match": {
+              "type": "string",
+              "description": "The details that were matched, to send with an edit. Only without an edit."
+            },
+            "updated": {
+              "type": "array",
+              "items": { "type": "string", "format": "at-uri" }
+            },
+            "skipped": {
+              "type": "array",
+              "items": { "type": "string", "format": "at-uri" },
+              "description": "Plays left alone because they had changed or gone from the caller's PDS."
+            },
+            "failed": {
+              "type": "array",
+              "items": { "type": "string", "format": "at-uri" },
+              "description": "Plays the caller's PDS refused to change."
+            },
+            "stopped": {
+              "type": "string",
+              "knownValues": ["RateLimited", "Unavailable"],
+              "description": "Why the batch ended early. Start again without a cursor later."
+            },
+            "cursor": {
+              "type": "string",
+              "description": "Present when there may be more plays to update."
+            }
+          }
+        }
+      }
+    },
+    "edit": {
+      "type": "object",
+      "description": "As fm.teal.site.updatePlay takes it.",
+      "required": ["trackName"],
+      "properties": {
+        "trackName": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "trackDiscriminant": { "type": "string", "maxLength": 128 },
+        "artists": {
+          "type": "array",
+          "maxLength": 32,
+          "items": { "type": "ref", "ref": "fm.teal.site.updatePlay#artist" }
+        },
+        "releaseName": { "type": "string", "maxLength": 256 },
+        "releaseDiscriminant": { "type": "string", "maxLength": 128 },
+        "recordingMbId": { "type": "string", "maxLength": 64 },
+        "releaseMbId": { "type": "string", "maxLength": 64 }
+      }
+    }
+  }
+}

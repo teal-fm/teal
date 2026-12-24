@@ -511,6 +511,21 @@ local function trimmed(value)
   return value
 end
 
+local function optional_text(value, what)
+  if value == nil then return nil end
+  if type(value) ~= "string" then error(what, 0) end
+  return trimmed(value)
+end
+
+-- The play lexicons cap these at 256 bytes.
+local function too_long(value)
+  return value and #value > 256
+end
+
+local function discriminant_too_long(value)
+  return value and #value > 128
+end
+
 local UUID = "^" .. string.rep("%x", 8) .. "%-" .. string.rep("%x", 4) .. "%-"
   .. string.rep("%x", 4) .. "%-" .. string.rep("%x", 4) .. "%-" .. string.rep("%x", 12) .. "$"
 
@@ -550,4 +565,61 @@ local function range_filter(query, bind)
     end
   end
   return sql
+end
+
+-- Whether two MBIDs differ, however each is written.
+local function differs(a, b)
+  local function bare(id) return type(id) == "string" and string.gsub(string.lower(id), "^mbid:", "") or nil end
+  return bare(a) ~= bare(b)
+end
+
+-- The input's artists: a name and an MBID (as from mbid_input) each. Plain
+-- strings are names, as older pages sent them.
+local function artists_input(list)
+  local artists = {}
+  if type(list) ~= "table" then return artists end
+  for _, item in ipairs(list) do
+    local name, mbid
+    if type(item) == "table" then
+      name = trimmed(item.name)
+      mbid = mbid_input(item.mbid, "An artist's MusicBrainz ID isn't one.")
+    else
+      name = trimmed(item)
+    end
+    if name then table.insert(artists, { name = name, mbid = mbid }) end
+  end
+  return artists
+end
+
+-- An edit to a play, as updatePlay takes it: checked, with each name trimmed
+-- and each ID as from mbid_input; or nil and a refusal.
+local function play_edit(sent)
+  local track = trimmed(sent.trackName)
+  if not track then return nil, refuse("InvalidRequest", "A play needs a track name.") end
+  local release = trimmed(sent.releaseName)
+
+  local ok, parsed = pcall(function()
+    return {
+      artists = artists_input(sent.artists),
+      trackDiscriminant = optional_text(sent.trackDiscriminant, "The track discriminant must be text."),
+      releaseDiscriminant = optional_text(sent.releaseDiscriminant, "The release discriminant must be text."),
+      recording = mbid_input(sent.recordingMbId, "That recording ID isn't a MusicBrainz ID."),
+      release = mbid_input(sent.releaseMbId, "That release ID isn't a MusicBrainz ID."),
+    }
+  end)
+  if not ok then return nil, refuse("InvalidRequest", tostring(parsed)) end
+  parsed.track, parsed.releaseName = track, release
+
+  if #parsed.artists > 32 then return nil, refuse("InvalidRequest", "That's more than 32 artists.") end
+  if too_long(track) or too_long(release) then
+    return nil, refuse("InvalidRequest", "Names can be at most 256 characters.")
+  end
+  if discriminant_too_long(parsed.trackDiscriminant)
+    or discriminant_too_long(parsed.releaseDiscriminant) then
+    return nil, refuse("InvalidRequest", "Discriminants can be at most 128 characters.")
+  end
+  for _, artist in ipairs(parsed.artists) do
+    if too_long(artist.name) then return nil, refuse("InvalidRequest", "Names can be at most 256 characters.") end
+  end
+  return parsed
 end

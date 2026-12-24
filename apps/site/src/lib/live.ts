@@ -2,6 +2,7 @@ import { useEffect, useReducer, useRef, useState } from "react";
 
 import { getProfilesFor, type PlaysWithProfiles } from "./api";
 import { subscribe, type JetstreamEvent } from "./jetstream";
+import { withDetails } from "./matching";
 import { isObject, playOf } from "./records";
 import type { Play, Profiles } from "./types";
 
@@ -116,6 +117,14 @@ export function useLivePlays(initial: PlaysWithProfiles, limit: number) {
         : current.filter((other) => other.uri !== uri),
     );
 
+  /** Gives other plays the details of `next`, as when one edit goes to all that match. */
+  const replaceOthers = (uris: string[], next: Play) =>
+    setPlays((current) =>
+      current.map((play) =>
+        uris.includes(play.uri) ? withDetails(play, next) : play,
+      ),
+    );
+
   useEffect(() => {
     if (paused === undefined) return;
     if (paused) {
@@ -177,5 +186,13 @@ export function useLivePlays(initial: PlaysWithProfiles, limit: number) {
     };
   }, [limit, paused]);
 
-  return { plays, profiles, status, paused: !!paused, setPaused, replace };
+  return {
+    plays,
+    profiles,
+    status,
+    paused: !!paused,
+    setPaused,
+    replace,
+    replaceOthers,
+  };
 }

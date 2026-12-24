@@ -3,8 +3,10 @@ import { ArrowDown, ArrowUp, Ellipsis, Plus, Trash2, X } from "lucide-react";
 
 import { useAuth } from "~/lib/auth";
 import { formatDateTime, mbid } from "~/lib/format";
+import { changesBetween } from "~/lib/matching";
 import { recordingsByIsrc, releasesOf, type MbEntity } from "~/lib/musicbrainz";
 import type { Play } from "~/lib/types";
+import { MatchingEditor } from "./MatchingEditor";
 import {
   MusicBrainzField,
   type MbLink,
@@ -41,15 +43,23 @@ const changed = (value: string, before = "") =>
 /**
  * Edits or deletes one of the signed-in person's plays, including which
  * MusicBrainz recording, release and artists it's linked to. `onDone` gets
- * the edited play, or null once it's deleted.
+ * the edited play, or null once it's deleted. The same edit can go to all their
+ * other plays with the same details: `onOthers` gets those as they're updated.
+ * `onSaved` is for whatever counts plays, and comes once per save, deletion or
+ * run through the others, whose outcome can stay open long after.
  */
 export function PlayEditor({
   play,
   onDone,
+  onOthers,
+  onSaved,
   onClose,
 }: {
   play: Play;
   onDone: (play: Play | null) => void;
+  /** Called with the URIs of other plays that now have the details of `next`. */
+  onOthers?: (uris: string[], next: Play) => void;
+  onSaved?: () => void;
   onClose: () => void;
 }) {
   const { call } = useAuth();
@@ -78,9 +88,36 @@ export function PlayEditor({
   const [busy, setBusy] = useState<"save" | "delete">();
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string>();
+  /** How many other plays have the same details; a string says why that's unknown. */
+  const [matches, setMatches] = useState<number | string>();
+  const [updateAll, setUpdateAll] = useState(false);
+  /** The edit to confirm for every matching play. */
+  const [review, setReview] = useState<{
+    next: Play;
+    edit: object;
+    count: number;
+    match: string;
+  }>();
+  const finished = useRef<Play | undefined>(undefined);
+
+  const findMatches = () =>
+    call<{ count: number; match: string }>("fm.teal.site.updateMatchingPlays", {
+      uri: play.uri,
+      from: play,
+    });
 
   useEffect(() => {
     dialog.current?.showModal();
+    let current = true;
+    findMatches().then(
+      ({ count }) => current && setMatches(count),
+      (cause) => current && setMatches(String(cause?.message ?? cause)),
+    );
+    return () => {
+      current = false;
+    };
+    // Once per opening; saving counts again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function run(kind: "save" | "delete", action: () => Promise<void>) {
@@ -111,35 +148,49 @@ export function PlayEditor({
       recordingMbId: recording?.id ?? "",
       releaseMbId: release?.id ?? "",
     };
+    const edit = {
+      ...edited,
+      // Sent only when changed, as an empty one removes it: `play` may
+      // predate a discriminant added since, from another tab, say.
+      trackDiscriminant: changed(
+        edited.trackDiscriminant,
+        play.trackDiscriminant,
+      ),
+      releaseDiscriminant: changed(
+        edited.releaseDiscriminant,
+        play.releaseDiscriminant,
+      ),
+      artists: credits,
+    };
+    const next: Play = {
+      ...play,
+      trackName: edited.trackName,
+      trackDiscriminant: edited.trackDiscriminant || undefined,
+      releaseName: edited.releaseName,
+      releaseDiscriminant: edited.releaseDiscriminant || undefined,
+      artists: credits.map((artist) => artist.name),
+      artistMbIds: credits.some((artist) => artist.mbid)
+        ? credits.map((artist) => artist.mbid && `mbid:${artist.mbid}`)
+        : undefined,
+      recordingMbId: recording && `mbid:${recording.id}`,
+      releaseMbId: release && `mbid:${release.id}`,
+    };
     void run("save", async () => {
-      await call("fm.teal.site.updatePlay", {
-        uri: play.uri,
-        ...edited,
-        // Sent only when changed, as an empty one removes it: `play` may
-        // predate a discriminant added since, from another tab, say.
-        trackDiscriminant: changed(
-          edited.trackDiscriminant,
-          play.trackDiscriminant,
-        ),
-        releaseDiscriminant: changed(
-          edited.releaseDiscriminant,
-          play.releaseDiscriminant,
-        ),
-        artists: credits,
-      });
-      onDone({
-        ...play,
-        trackName: edited.trackName,
-        trackDiscriminant: edited.trackDiscriminant || undefined,
-        releaseName: edited.releaseName,
-        releaseDiscriminant: edited.releaseDiscriminant || undefined,
-        artists: credits.map((artist) => artist.name),
-        artistMbIds: credits.some((artist) => artist.mbid)
-          ? credits.map((artist) => artist.mbid && `mbid:${artist.mbid}`)
-          : undefined,
-        recordingMbId: recording && `mbid:${recording.id}`,
-        releaseMbId: release && `mbid:${release.id}`,
-      });
+      if (updateAll) {
+        if (changesBetween(play, next).length === 0) {
+          throw new Error("Change something first.");
+        }
+        const { count, match } = await findMatches();
+        setMatches(count);
+        if (count > 0) {
+          setReview({ next, edit, count, match });
+          setBusy(undefined);
+          return;
+        }
+      }
+      await call("fm.teal.site.updatePlay", { uri: play.uri, ...edit });
+      onSaved?.();
+      onDone(next);
     });
   }
 
@@ -183,6 +234,7 @@ export function PlayEditor({
     }
     void run("delete", async () => {
       await call("fm.teal.site.deletePlay", { uri: play.uri });
+      onSaved?.();
       onDone(null);
     });
   }
@@ -201,13 +253,35 @@ export function PlayEditor({
   return (
     <dialog
       ref={dialog}
-      onClose={onClose}
+      onClose={() => (finished.current ? onDone(finished.current) : onClose())}
       aria-labelledby="play-editor-title"
       className="m-auto max-h-[calc(100dvh-2rem)] w-[min(34rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-neutral-400/20 bg-white p-0 text-left text-neutral-800 shadow-2xl backdrop:bg-gray-950/50 backdrop:backdrop-blur-sm dark:bg-gray-900 dark:text-white"
     >
-      <form onSubmit={save} className="flex flex-col gap-4 p-5 sm:p-6">
+      {review && (
+        <MatchingEditor
+          play={play}
+          {...review}
+          onUpdated={(uris) => onOthers?.(uris, review.next)}
+          onSaved={onSaved}
+          onBack={() => setReview(undefined)}
+          onFinished={() => {
+            // Closed while the last request was out.
+            if (!dialog.current) onDone(review.next);
+            finished.current = review.next;
+          }}
+          onClose={() => dialog.current?.close()}
+        />
+      )}
+      <form
+        hidden={!!review}
+        onSubmit={save}
+        className={review ? undefined : "flex flex-col gap-4 p-5 sm:p-6"}
+      >
         <div className="flex items-start justify-between gap-4">
-          <h2 id="play-editor-title" className="text-lg font-semibold">
+          <h2
+            id={review ? undefined : "play-editor-title"}
+            className="text-lg font-semibold"
+          >
             Edit listen
           </h2>
           <button
@@ -450,6 +524,38 @@ export function PlayEditor({
           />
         </div>
 
+        {typeof matches === "string" && (
+          <p className="text-xs text-neutral-500 dark:text-teal-100/50">
+            Couldn't check for other listens with the same details. {matches}
+          </p>
+        )}
+        {typeof matches === "number" && matches > 0 && (
+          <div className="rounded-lg border border-neutral-400/30 p-3">
+            <label className="flex items-start gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={updateAll}
+                onChange={(event) => {
+                  setUpdateAll(event.target.checked);
+                  setError(undefined);
+                }}
+                aria-describedby="play-matches"
+                className="mt-0.5 size-4 shrink-0 accent-teal-600"
+              />
+              Also update {matches.toLocaleString("en")} other{" "}
+              {matches === 1 ? "listen" : "listens"} with the same details
+            </label>
+            <p
+              id="play-matches"
+              className="mt-1 pl-6 text-xs text-neutral-500 dark:text-teal-100/50"
+            >
+              Your listens where the track, artists, album, subtitles,
+              MusicBrainz links and ISRC are all exactly what they were here
+              before this edit. Only what you change is updated.
+            </p>
+          </div>
+        )}
+
         {error && (
           <p role="alert" className="text-sm text-red-700 dark:text-red-300">
             {error}
@@ -475,7 +581,13 @@ export function PlayEditor({
             disabled={busy !== undefined}
             className="rounded-full bg-teal-600 px-5 py-2 text-sm font-medium text-white transition hover:bg-teal-700 disabled:opacity-60"
           >
-            {busy === "save" ? "Saving…" : "Save"}
+            {updateAll && typeof matches === "number"
+              ? busy === "save"
+                ? "Checking…"
+                : `Review ${(matches + 1).toLocaleString("en")} listens`
+              : busy === "save"
+                ? "Saving…"
+                : "Save"}
           </button>
         </div>
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Pencil } from "lucide-react";
 
@@ -12,6 +12,7 @@ import {
   profilePath,
   timeAgo,
 } from "~/lib/format";
+import { withDetails } from "~/lib/matching";
 import { parseAtUri } from "~/lib/records";
 import type { Play, Profiles } from "~/lib/types";
 import { Avatar } from "./Avatar";
@@ -30,12 +31,26 @@ const listenParams = (play: Play) => ({
 function EditButton({
   play,
   onChange,
+  onOthers,
+  onSaved,
+  onEditing,
 }: {
   play: Play;
   onChange: (play: Play | null) => void;
+  onOthers?: (uris: string[], next: Play) => void;
+  onSaved?: () => void;
+  onEditing?: (open: boolean) => void;
 }) {
   const owns = useOwns(play.did);
   const [editing, setEditing] = useState(false);
+  const open = owns && editing;
+  useEffect(() => {
+    if (!open) return;
+    onEditing?.(true);
+    return () => onEditing?.(false);
+    // Only for opening and closing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   if (!owns) return null;
 
   return (
@@ -49,7 +64,7 @@ function EditButton({
       >
         <Pencil aria-hidden className="size-3.5" />
       </button>
-      {editing && (
+      {open && (
         <PlayEditor
           play={play}
           onClose={() => setEditing(false)}
@@ -57,6 +72,8 @@ function EditButton({
             setEditing(false);
             onChange(next);
           }}
+          onOthers={onOthers}
+          onSaved={onSaved}
         />
       )}
     </>
@@ -69,6 +86,9 @@ export function PlayRow({
   className = "",
   onChange,
   showTime,
+  onOthers,
+  onSaved,
+  onEditing,
 }: {
   play: Play;
   profiles?: Profiles;
@@ -77,6 +97,12 @@ export function PlayRow({
   showTime?: boolean;
   /** Called with the edited play, or null once it's deleted. */
   onChange?: (play: Play | null) => void;
+  /** Called with the URIs of other plays given the same details as `next`. */
+  onOthers?: (uris: string[], next: Play) => void;
+  /** Called once for each save, deletion or run through other plays. */
+  onSaved?: () => void;
+  /** Called as the row's editor opens and closes. It goes if the row does. */
+  onEditing?: (open: boolean) => void;
 }) {
   const profile = profiles?.[play.did];
   const artist = play.artists[0];
@@ -123,7 +149,15 @@ export function PlayRow({
           </Link>
         )}
         <div className="flex items-center gap-1">
-          {onChange && <EditButton play={play} onChange={onChange} />}
+          {onChange && (
+            <EditButton
+              play={play}
+              onChange={onChange}
+              onOthers={onOthers}
+              onSaved={onSaved}
+              onEditing={onEditing}
+            />
+          )}
           <Link
             to="/listen/$actor/$rkey"
             params={listenParams(play)}
@@ -161,7 +195,10 @@ export function PlayList({
   showPeople?: boolean;
   /** Puts the plays under a heading for each of the viewer's local days. Only for lists the browser loads. */
   byDay?: boolean;
-  /** Called once a play has been edited or deleted. */
+  /**
+   * Called once plays have been edited or deleted. A run through many calls it
+   * at its end, with its outcome still open: this list has to stay mounted.
+   */
   onEdit?: () => void;
   empty?: string;
 }) {
@@ -207,6 +244,16 @@ export function PlayList({
       })),
     );
 
+  const changeOthers = (uris: string[], next: Play) =>
+    setPages((current) =>
+      current.map((page) => ({
+        ...page,
+        plays: page.plays.map((play) =>
+          uris.includes(play.uri) ? withDetails(play, next) : play,
+        ),
+      })),
+    );
+
   // Newest first already, so each day's plays are next to each other.
   const groups: [string, Play[]][] = byDay ? [] : [["", plays]];
   if (byDay)
@@ -235,10 +282,9 @@ export function PlayList({
                 play={play}
                 profiles={profiles}
                 showTime={byDay}
-                onChange={(next) => {
-                  change(play.uri, next);
-                  onEdit?.();
-                }}
+                onChange={(next) => change(play.uri, next)}
+                onOthers={changeOthers}
+                onSaved={onEdit}
               />
             ))}
           </ul>

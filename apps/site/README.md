@@ -36,6 +36,22 @@ listen's record key is a TID made from when it was played and a hash of its
 recording, so sending the same listen again changes nothing. The reply says how
 many were saved, so after a failure the page retries only from there.
 
+An edit can also go to every other listen of yours with the same details. "The
+same" is strict: the track, every artist in order, the album, both
+discriminants, every MusicBrainz ID and the ISRC have to be equal, or missing
+from both. Case and spacing count. `fm.teal.site.updateMatchingPlays` finds
+them by comparing the records themselves, and writes only what the edit
+changes, so each keeps its own time, client, service, links and unknown fields.
+
+It works in batches of up to 25 listens or 8 seconds, which the browser asks
+for one after another, as HappyView's sandbox can only send one `putRecord` at
+a time. The listen being edited is saved last. Until then it still has the old
+details, so after a failure, a rate limit or a closed tab, editing it again
+finds whatever is left. HappyView can't send `swapRecord` either, so the script
+compares each record's CID on the PDS with the one it indexed right before
+writing, and skips listens that have changed. That leaves a gap of one request
+in which another app's edit could be overwritten.
+
 **Download listens (ZIP)** fetches your public repository CAR directly from
 your PDS without sending credentials. A browser worker checks the repository
 DID and reads just the two Teal play collections. The ZIP contains JSON arrays
@@ -77,8 +93,10 @@ the PDS reads `/oauth-client-metadata.json`.
   month or year of a range, for the library's chart. Postgres's own time zone
   data decides where local days start. Its Debian image lacks some old names
   browsers still use (`Asia/Calcutta`), which `src/lib/dateRange.ts` translates.
-- `scripts/fm.teal.site.updatePlay.lua`, `scripts/fm.teal.site.deletePlay.lua`:
-  the procedures behind editing and deleting your own listens.
+- `scripts/fm.teal.site.updatePlay.lua`,
+  `scripts/fm.teal.site.updateMatchingPlays.lua`,
+  `scripts/fm.teal.site.deletePlay.lua`: the procedures behind editing and
+  deleting your own listens.
 - `scripts/fm.teal.site.createPlays.lua`: the procedure behind adding them by
   hand. Its records say `local:manual` for the music service and
   `fm.teal.site/1.0.0` for the client.

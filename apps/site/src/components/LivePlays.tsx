@@ -1,8 +1,14 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 
 import type { PlaysWithProfiles } from "~/lib/api";
-import { playKey, useLivePlays, type LiveStatus } from "~/lib/live";
+import {
+  playKey,
+  useLivePlays,
+  type LivePlay,
+  type LiveStatus,
+} from "~/lib/live";
 import { Card, Empty } from "./Card";
 import { PlayRow } from "./PlayList";
 
@@ -54,8 +60,12 @@ export function LivePlays({
   initial: PlaysWithProfiles;
   limit?: number;
 }) {
-  const { plays, profiles, status, paused, setPaused, replace } =
+  const { plays, profiles, status, paused, setPaused, replace, replaceOthers } =
     useLivePlays(initial, limit);
+  // While a listen's editor is open the rows stay put. A new listen could push
+  // its row out, or the feed's echo of the edit replace it, closing the editor.
+  const [held, setHeld] = useState<LivePlay[]>();
+  const rows = held ?? plays;
 
   return (
     <Card
@@ -76,7 +86,7 @@ export function LivePlays({
         </Link>
       }
     >
-      {plays.length === 0 ? (
+      {rows.length === 0 ? (
         <Empty>
           {status === "live"
             ? "Waiting for the next listen…"
@@ -84,13 +94,15 @@ export function LivePlays({
         </Empty>
       ) : (
         <ul className="divide-y divide-neutral-400/15">
-          {plays.map((play) => (
+          {rows.map((play) => (
             <PlayRow
               key={playKey(play)}
               play={play}
               profiles={profiles}
               className={play.live ? "play-in" : ""}
               onChange={(next) => replace(play.uri, next)}
+              onOthers={replaceOthers}
+              onEditing={(open) => setHeld(open ? plays : undefined)}
             />
           ))}
         </ul>
