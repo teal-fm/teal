@@ -177,8 +177,18 @@ for (const did of dids)
           const listens = await playsOf(range, music);
           found.listens = listens.length;
           if (music.release) {
-            if (creditOnly) compilations++;
-            else if (
+            if (creditOnly) {
+              compilations++;
+              // Keep the album URL, but narrow it to a contributing track's
+              // second. That artist alone may no longer form a compilation.
+              const since = listens[0]?.playedTime;
+              assert.ok(since);
+              const until = new Date(Date.parse(since) + 1000)
+                .toISOString()
+                .replace(".000Z", "Z");
+              const single = await playsOf({ did, since, until }, music);
+              assert.ok(single.some((play) => play.uri === listens[0].uri));
+            } else if (
               listens.some(
                 ({ artists }) =>
                   artists[0]?.toLowerCase() !== music.artist.toLowerCase(),

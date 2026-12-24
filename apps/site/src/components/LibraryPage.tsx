@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import {
@@ -300,7 +300,7 @@ export function LibraryPage({
   // list already shows the edit, but one of an artist, album or track can lose
   // the listen, or others on its album, so that's read again as far as it was.
   const [edits, setEdits] = useState(0);
-  const listed = useRef(0);
+  const [listed, setListed] = useState<{ key: string; count: number }>();
   const counted = { enabled: !error, version: edits };
   const fresh = edits > 0 || undefined;
   const history = useLoaded(
@@ -321,7 +321,7 @@ export function LibraryPage({
   const filter = { ...times, ...music, library: true };
   const listens = useLoaded(
     key,
-    () => playsUpTo({ ...filter, fresh }, edits > 0 ? listed.current : 0),
+    () => playsUpTo({ ...filter, fresh }, listed?.key === key ? listed.count : 0),
     {
       enabled: !error && tab === "listens",
       version: music ? edits : 0,
@@ -459,7 +459,7 @@ export function LibraryPage({
                       empty="No listens in this date range."
                       byDay
                       onEdit={(count) => {
-                        listed.current = count;
+                        setListed({ key, count });
                         setEdits((n) => n + 1);
                       }}
                     />
