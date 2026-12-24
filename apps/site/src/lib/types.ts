@@ -77,7 +77,15 @@ export interface ActorStats {
   did: string;
   period: Period;
   totalPlays: number;
+  /** How long each all-time ranking is. Only on the first page, and not from an older HappyView script. */
+  totalArtists?: number;
+  totalTracks?: number;
+  totalReleases?: number;
   plays: number;
+  /** As the totals, for this period. */
+  artistCount?: number;
+  trackCount?: number;
+  releaseCount?: number;
   artists: ArtistStat[];
   tracks: TrackStat[];
   releases: ReleaseStat[];

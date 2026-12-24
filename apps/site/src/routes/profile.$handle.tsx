@@ -14,7 +14,7 @@ import {
 import { TopListenerBadges } from "~/components/TopListenerBadges";
 import { YearInMusicLink } from "~/components/YearInMusic";
 import { getMoreActorStats, getProfilePage } from "~/lib/api";
-import { displayName, plural } from "~/lib/format";
+import { displayName, listenedTo } from "~/lib/format";
 import { ActorStats, PERIOD_LABELS, periodOf, type Period } from "~/lib/types";
 
 const PROFILE_PERIODS: Period[] = ["week", "month", "year", "all"];
@@ -73,7 +73,13 @@ function ProfilePage() {
               </a>
             )}
             <p className="mt-1 text-sm text-neutral-600 dark:text-teal-100/60">
-              {plural(stats.totalPlays, "listen")} all time
+              {listenedTo(
+                stats.totalPlays,
+                stats.totalArtists,
+                stats.totalReleases,
+                stats.totalTracks,
+              )}{" "}
+              all time
             </p>
             <NowPlaying
               key={profile.did}
@@ -95,7 +101,12 @@ function ProfilePage() {
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <p className="text-neutral-600 dark:text-teal-100/60">
             {period !== "all" &&
-              `${plural(stats.plays, "listen")} ${PERIOD_LABELS[period].toLowerCase()}`}
+              `${listenedTo(
+                stats.plays,
+                stats.artistCount,
+                stats.releaseCount,
+                stats.trackCount,
+              )} ${PERIOD_LABELS[period].toLowerCase()}`}
           </p>
           <PeriodTabs value={period} periods={PROFILE_PERIODS} />
         </div>

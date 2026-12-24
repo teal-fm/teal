@@ -8,6 +8,29 @@ export function plural(n: number, one: string, many = `${one}s`) {
   return `${count(n)} ${n === 1 ? one : many}`;
 }
 
+/**
+ * "1,204 listens to 88 artists, 120 albums and 431 tracks", or just the
+ * listens when the rest isn't known. Lines never break inside a count.
+ */
+export function listenedTo(
+  listens: number,
+  artists?: number,
+  albums?: number,
+  tracks?: number,
+) {
+  const keep = (text: string) => text.replace(" ", "\u00a0");
+  const listened = keep(plural(listens, "listen"));
+  if (
+    !listens ||
+    artists === undefined ||
+    albums === undefined ||
+    tracks === undefined
+  )
+    return listened;
+
+  return `${listened} to ${keep(plural(artists, "artist"))}, ${keep(plural(albums, "album"))} and ${keep(plural(tracks, "track"))}`;
+}
+
 /** A MusicBrainz ID, which plays write bare or as `mbid:<uuid>`; undefined when it isn't one. */
 export function mbid(value?: string) {
   const id = value?.replace(/^mbid:/, "");
