@@ -300,7 +300,7 @@ export const getLibraryProfile = createServerFn({ method: "GET" })
   });
 
 /** `fresh` skips the cache, for right after the visitor edited a listen. */
-type LibraryQuery = LibraryRange & { fresh?: boolean };
+export type LibraryQuery = LibraryRange & { fresh?: boolean };
 
 /** How many artists, albums and tracks a range has, and the top of each ranking. */
 export const getLibraryStats = createServerFn({ method: "GET" })
@@ -317,7 +317,7 @@ export const getLibraryStats = createServerFn({ method: "GET" })
 
 /** The next page of one of those rankings. */
 export const getMoreLibraryStats = createServerFn({ method: "GET" })
-  .validator((data: LibraryRange & { only: Ranking; offset: number }) => {
+  .validator((data: LibraryQuery & { only: Ranking; offset: number }) => {
     if (
       !Number.isInteger(data?.offset) ||
       data.offset < 0 ||
@@ -327,17 +327,12 @@ export const getMoreLibraryStats = createServerFn({ method: "GET" })
 
     return validLibraryRange(data);
   })
-  .handler(async ({ data: { did, since, until, only, offset } }) =>
+  .handler(async ({ data: { did, since, until, only, offset, fresh } }) =>
     checkRange(
-      await actorStats({
-        did,
-        period: "all",
-        since,
-        until,
-        only,
-        offset,
-        limit: LIBRARY_PAGE,
-      }),
+      await actorStats(
+        { did, period: "all", since, until, only, offset, limit: LIBRARY_PAGE },
+        fresh ? 0 : 60,
+      ),
       { since, until },
     ),
   );

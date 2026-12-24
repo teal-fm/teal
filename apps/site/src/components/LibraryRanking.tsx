@@ -3,7 +3,7 @@ import { useState } from "react";
 import {
   getMoreLibraryStats,
   LIBRARY_PAGE,
-  type LibraryRange,
+  type LibraryQuery,
   type Ranking,
 } from "~/lib/api";
 import { count, plural } from "~/lib/format";
@@ -64,7 +64,7 @@ export function LibraryRanking({
   first,
   total,
 }: {
-  range: LibraryRange;
+  range: LibraryQuery;
   kind: Ranking;
   /** The first page, which the rest carry on from. */
   first: ActorStats;
@@ -75,15 +75,8 @@ export function LibraryRanking({
     page === LIBRARY_PAGE && (total === undefined || loaded < total);
   const [items, setItems] = useState<Item[]>(first[kind]);
   const [more, setMore] = useState(hasMore(items.length, items.length));
-  const [source, setSource] = useState(first);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
-  // An edited listen brings a new first page.
-  if (source !== first) {
-    setSource(first);
-    setItems(first[kind]);
-    setMore(hasMore(first[kind].length, first[kind].length));
-  }
   const most = items[0]?.plays ?? 1;
 
   async function loadMore() {

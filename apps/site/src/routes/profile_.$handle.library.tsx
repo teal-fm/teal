@@ -104,6 +104,8 @@ function useLoaded<T>(
 
   return {
     data: known?.data,
+    /** Which version `data` is. */
+    version: known?.version,
     failed: settled && known.data === undefined,
     retry: () => setState(undefined),
   };
@@ -328,8 +330,9 @@ function LibraryPage() {
                   >
                     {stats.data ? (
                       <LibraryRanking
-                        key={key}
-                        range={range}
+                        // A page still loading for older stats can't land in newer ones.
+                        key={`${key} ${stats.version}`}
+                        range={{ ...range, fresh }}
                         kind={kind}
                         first={stats.data}
                         total={
