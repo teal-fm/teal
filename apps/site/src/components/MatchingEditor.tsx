@@ -126,11 +126,13 @@ export function MatchingEditor({
       if (last.updated.length === 0) {
         setStopped(last.stopped);
         setSourceChanged(last.skipped.length > 0);
-        throw new Error(
+        setError(
           last.skipped.length > 0
             ? "The listen you're editing changed in the meantime. Reload the page to see it."
             : "The listen you're editing couldn't be updated.",
         );
+        setState("partial");
+        return;
       }
       saved = true;
       setState("finished");
