@@ -416,13 +416,17 @@ export const getMoreActorStats = createServerFn({ method: "GET" })
 export const getMusicPage = createServerFn({ method: "GET" })
   .validator((data: { music: Music; period: Period }) => data)
   .handler(async ({ data: { music, period } }) => {
-    const [raw, plays] = await Promise.all([
-      happyview<MusicStats>(
-        "fm.teal.site.getMusicStats",
-        { ...music, period },
-        60,
-      ),
+    const asked = happyview<MusicStats>(
+      "fm.teal.site.getMusicStats",
+      { ...music, period },
+      60,
+    );
+    const [raw, plays, profiles] = await Promise.all([
+      asked,
       playsPage(music, undefined, 30),
+      asked.then(({ listeners }) =>
+        getProfiles(list(listeners).map(({ did }) => did)),
+      ),
     ]);
     if (!raw.totalPlays) throw notFound();
     if (raw.pendingReleases) resolveReleases();
@@ -433,7 +437,6 @@ export const getMusicPage = createServerFn({ method: "GET" })
       tracks: list(raw.tracks),
       releases: list(raw.releases),
     };
-    const profiles = await getProfiles(stats.listeners.map(({ did }) => did));
 
     return { music, stats, plays, profiles };
   });
