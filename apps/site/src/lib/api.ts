@@ -1,6 +1,7 @@
 import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 
+import { firstFound } from "./firstFound";
 import { playOf, tidTime } from "./records";
 import { cached } from "./server/cache";
 import { happyview, happyviewInBackground } from "./server/happyview";
@@ -473,8 +474,12 @@ export const getMoreMusicStats = createServerFn({ method: "GET" })
     return { music, stats, plays, profiles };
   });
 
-/** Both play collections; an account that moved off alpha often has the same rkey in each. */
-const PLAY_COLLECTIONS = ["fm.teal.feed.play", "fm.teal.alpha.feed.play"];
+/** The play collections; an account that moved off alpha often has the same rkey in each. */
+const PLAY = "fm.teal.feed.play";
+const ALPHA_PLAY = "fm.teal.alpha.feed.play";
+
+/** Milliseconds the stable lookup gets before the alpha one starts too. It usually takes under 300. */
+const STABLE_PATIENCE = 400;
 
 /** Record keys, per the atproto spec. */
 const RKEY = /^[A-Za-z0-9._:~-]{1,512}$/;
@@ -492,27 +497,28 @@ export const getListen = createServerFn({ method: "GET" })
     const doc = await resolveActor(data.actor);
     if (!doc) throw notFound();
 
-    // Slingshot answers some PDSes' missing records with a 500, so one
-    // collection failing mustn't hide the play from the other.
-    const results = await Promise.allSettled(
-      PLAY_COLLECTIONS.map((collection) =>
-        cached(`rec:${doc.did}/${collection}/${data.rkey}`, 15, () =>
-          getRecord(doc.did, collection, data.rkey),
-        ),
-      ),
-    );
-    const records = results.map((result) =>
-      result.status === "fulfilled" ? result.value : undefined,
-    );
-    const index = records.findIndex((record) => record !== undefined);
-    const record = records[index];
-    if (!record) {
-      const failed = results.find((result) => result.status === "rejected");
-      if (failed) throw failed.reason;
-      throw notFound();
-    }
+    const read = async (collection: string) => {
+      const record = await cached(
+        `rec:${doc.did}/${collection}/${data.rkey}`,
+        15,
+        () => getRecord(doc.did, collection, data.rkey),
+      );
 
-    const uri = `at://${doc.did}/${PLAY_COLLECTIONS[index]}/${data.rkey}`;
+      return (
+        record && { record, uri: `at://${doc.did}/${collection}/${data.rkey}` }
+      );
+    };
+    // Most plays are stable, so alpha is only asked when needed. Slingshot
+    // answers some PDSes' missing records with a 500, so one collection
+    // failing mustn't hide the play from the other.
+    const found = await firstFound(
+      () => read(PLAY),
+      () => read(ALPHA_PLAY),
+      STABLE_PATIENCE,
+    );
+    if (!found) throw notFound();
+
+    const { record, uri } = found;
     const play = playOf(uri, doc.did, record, tidTime(data.rkey));
     const profiles = await getProfiles([doc.did]);
     const profile: Profile = {
