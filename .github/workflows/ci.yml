@@ -2,11 +2,15 @@
 
 name: CI
 
+# Nothing here tests apps/site, and nothing outside it depends on it. Its own
+# checks are in site.yml, and Cloudflare Workers Builds builds it.
 on:
   push:
     branches: [main, develop]
+    paths-ignore: ["apps/site/**"]
   pull_request:
     branches: [main, develop]
+    paths-ignore: ["apps/site/**"]
 
 env:
   CARGO_TERM_COLOR: always
