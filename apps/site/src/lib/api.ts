@@ -452,14 +452,11 @@ export const getMoreMusicStats = createServerFn({ method: "GET" })
     return data;
   })
   .handler(async ({ data: { music, period, offset } }) => {
-    const [raw, plays] = await Promise.all([
-      happyview<MusicStats>(
-        "fm.teal.site.getMusicStats",
-        { ...music, period, offset },
-        60,
-      ),
-      playsPage(music, undefined, 30),
-    ]);
+    const raw = await happyview<MusicStats>(
+      "fm.teal.site.getMusicStats",
+      { ...music, period, offset },
+      60,
+    );
     if (!raw.totalPlays) throw notFound();
 
     const stats: MusicStats = {
@@ -470,7 +467,7 @@ export const getMoreMusicStats = createServerFn({ method: "GET" })
     };
     const profiles = await getProfiles(stats.listeners.map(({ did }) => did));
 
-    return { music, stats, plays, profiles };
+    return { stats, profiles };
   });
 
 /** Both play collections; an account that moved off alpha often has the same rkey in each. */
