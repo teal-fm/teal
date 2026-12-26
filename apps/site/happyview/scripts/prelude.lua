@@ -166,15 +166,21 @@ end
 -- `plays` (a FROM and WHERE over teal_play_facts p), with `label`, the album's
 -- artist. `pooled` rows got theirs from rule 3. With `borrow`, a row with no
 -- release ID uses one from anyone's recent plays of that artist and album.
+-- Recent means fewer than 50 plays are newer: without that limit, 10 of
+-- 21 listeners checked got different covers or album artists. teal_facts_cover
+-- finds the ID without reading the plays that have none.
 -- IDs met for the first time wait in teal_releases for resolveReleases, which
 -- the site calls in the background.
 local function album_rows(plays, borrow)
+  local same = same_name("q.artist", "n.artist") .. " AND " .. same_name("q.release_name", "n.release_name")
   local borrowed = borrow and [[ LEFT JOIN LATERAL (
-      SELECT r.release_mbid FROM (
-        SELECT q.release_mbid FROM teal_play_facts q
-        WHERE ]] .. same_name("q.artist", "n.artist") .. " AND " .. same_name("q.release_name", "n.release_name") .. [[
-        ORDER BY q.played_at DESC LIMIT 50
-      ) r WHERE r.release_mbid IS NOT NULL LIMIT 1
+      SELECT c.release_mbid FROM (
+        SELECT q.release_mbid, q.played_at FROM teal_play_facts q
+        WHERE ]] .. same .. [[ AND q.release_mbid IS NOT NULL
+        ORDER BY q.played_at DESC LIMIT 1
+      ) c WHERE (SELECT count(*) FROM (
+        SELECT FROM teal_play_facts q WHERE ]] .. same .. [[ AND q.played_at > c.played_at LIMIT 50
+      ) newer) < 50
     ) b ON n.mbid IS NULL]] or " CROSS JOIN (SELECT NULL::text AS release_mbid) b"
   return [[
     WITH spelled AS (
