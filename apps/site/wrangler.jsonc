@@ -4,7 +4,12 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "main": "@tanstack/react-start/server-entry",
-  "observability": { "enabled": true },
+  // No invocation logs: crawlers make over a million requests a day. Upstream
+  // failures are logged in src/lib/server instead.
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false }
+  },
   "routes": [{ "pattern": "teal.fm", "custom_domain": true }],
   // Keep workers.dev on: non-production branch builds upload versions with
   // preview URLs (<alias>-teal-site.<subdomain>.workers.dev), which need it.

@@ -5,6 +5,7 @@ import { playOf, tidTime } from "./records";
 import { cached } from "./server/cache";
 import { happyview, happyviewInBackground } from "./server/happyview";
 import { getProfiles, resolveActor } from "./server/identity";
+import { logFailure } from "./server/log";
 import { getRecord } from "./server/records";
 import { getNowPlaying } from "./server/status";
 import type {
@@ -61,8 +62,13 @@ function checkAnswer<T extends Asked>(answer: T, asked: Asked) {
     answer.music?.artist !== music?.artist ||
     answer.music?.track !== music?.track ||
     answer.music?.release !== music?.release
-  )
-    throw new Error("HappyView answered for a different range or music");
+  ) {
+    const error = new Error(
+      "HappyView answered for a different range or music",
+    );
+    logFailure("stale HappyView script", error);
+    throw error;
+  }
 
   return answer;
 }
@@ -143,7 +149,7 @@ export const getHome = createServerFn({ method: "GET" })
         profiles: { ...recent.profiles, ...listeners },
       };
     } catch (error) {
-      console.error("home: leaderboard unavailable", error);
+      logFailure("home: leaderboard unavailable", error);
 
       return undefined;
     }
@@ -214,7 +220,7 @@ async function topListenerArtists(
 
     return { ...result, artists: list(result.artists) };
   } catch (error) {
-    console.error("top listener artists unavailable", error);
+    logFailure("top listener artists unavailable", error);
 
     return undefined;
   }

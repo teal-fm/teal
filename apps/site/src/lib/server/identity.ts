@@ -1,5 +1,6 @@
 import type { Profile, Profiles } from "../types";
 import { cached, cachedMany } from "./cache";
+import { logFailure } from "./log";
 
 const SLINGSHOT = "https://slingshot.microcosm.blue";
 const BSKY = "https://public.api.bsky.app";
@@ -10,18 +11,27 @@ interface MiniDoc {
   pds: string;
 }
 
-/** Resolves a handle or DID through Slingshot's cache; undefined when it doesn't exist. */
+/**
+ * Resolves a handle or DID through Slingshot's cache; undefined when it doesn't
+ * exist. Logs and throws when Slingshot can't say.
+ */
 export function resolveActor(actor: string): Promise<MiniDoc | undefined> {
   const identifier = actor.trim().replace(/^@/, "").toLowerCase();
+  const query = `identifier=${encodeURIComponent(identifier)}`;
 
   return cached(`id:${identifier}`, 600, async () => {
-    const response = await fetch(
-      `${SLINGSHOT}/xrpc/com.bad-example.identity.resolveMiniDoc?identifier=${encodeURIComponent(identifier)}`,
-    );
-    if (response.status === 400 || response.status === 404) return undefined;
-    if (!response.ok) throw new Error(`Slingshot: ${response.status}`);
+    try {
+      const response = await fetch(
+        `${SLINGSHOT}/xrpc/com.bad-example.identity.resolveMiniDoc?${query}`,
+      );
+      if (response.status === 400 || response.status === 404) return undefined;
+      if (!response.ok) throw new Error(`Slingshot: ${response.status}`);
 
-    return (await response.json()) as MiniDoc;
+      return (await response.json()) as MiniDoc;
+    } catch (error) {
+      logFailure(`resolveMiniDoc ${query}`, error);
+      throw error;
+    }
   });
 }
 
