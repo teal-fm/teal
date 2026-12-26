@@ -48,7 +48,7 @@ function ProfilePage() {
   function createGetMore<TKey extends RankingKey>(key: TKey) {
     return async (offset: number) =>
       await getMoreActorStats({
-        data: { did: profile.did, period, offset },
+        data: { did: profile.did, period, only: key, offset },
       }).then((page) => page[key]);
   }
 
