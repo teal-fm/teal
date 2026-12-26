@@ -2,8 +2,10 @@
 -- in teal_site_cache. Past MAX_AGE seconds it's still served, marked `stale`,
 -- which prompts the site to call again with refresh=true in the background, and
 -- that call rebuilds it. Past KEEP seconds it's worked out while someone waits.
+-- Nobody should see numbers over an hour old. The site may hold an answer for
+-- another 60 seconds and the browser for 30, and 30 are left for slow replies.
 local MAX_AGE = 900
-local KEEP = 21600
+local KEEP = 3600 - 120
 
 -- album_rows' plays as the album ranking groups them, a row per album.
 local BY_ALBUM = " FROM credited GROUP BY album, lower(label)"
@@ -15,23 +17,25 @@ local function take_total(rows)
   return total
 end
 
-local function save(key, value)
+-- `at` is when the plays were read, not when that finished.
+local function save(key, value, at)
   db.raw(
     [[INSERT INTO teal_site_cache (key, value, computed_at) VALUES ($1, $2, $3)
       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, computed_at = EXCLUDED.computed_at]],
-    { key, json.encode(value), os.time() }
+    { key, json.encode(value), at }
   )
 end
 
 -- The lengths of the all-time rankings. Counting reads every play the actor
--- has, so the answer is kept as long as a music page.
+-- has, so the answer is kept as long as a music page. Also returns its time.
 local function all_time_counts(actor)
   local cached = db.raw(
-    "SELECT value FROM teal_site_cache WHERE key = $1 AND computed_at >= $2",
+    "SELECT value, computed_at FROM teal_site_cache WHERE key = $1 AND computed_at >= $2",
     { "actor-counts:" .. actor, os.time() - MUSIC_MAX_AGE }
   )[1]
-  if cached then return json.decode(cached.value) end
+  if cached then return json.decode(cached.value), tonumber(cached.computed_at) or 0 end
 
+  local started = os.time()
   local args, bind = new_params()
   local ever = " FROM teal_play_facts p WHERE p.listener_id = (SELECT id FROM teal_listeners WHERE did = "
     .. bind(actor) .. ")" .. period_filter("all", bind)
@@ -45,8 +49,8 @@ local function all_time_counts(actor)
     album_rows(ever, true) .. " SELECT count(*) AS n FROM (SELECT 1" .. BY_ALBUM .. ") a",
     args
   )[1].n
-  save("actor-counts:" .. actor, counts)
-  return counts
+  save("actor-counts:" .. actor, counts, started)
+  return counts, started
 end
 
 function handle()
@@ -81,6 +85,8 @@ function handle()
   local refresh = params.refresh == true or params.refresh == "true" or params.refresh == "1"
 
   local function compute()
+    -- As old as the oldest number in the answer.
+    local at = os.time()
     local total = db.raw("SELECT plays FROM teal_user_stats WHERE did = $1", { actor })[1]
 
     local args, bind = new_params()
@@ -168,9 +174,14 @@ function handle()
         ever = {}
       elseif period == "all" then
         ever = counts
-        if total then save("actor-counts:" .. actor, counts) end
+        if total then save("actor-counts:" .. actor, counts, at) end
       else
-        ever = total and all_time_counts(actor) or { artists = 0, tracks = 0, releases = 0 }
+        ever = { artists = 0, tracks = 0, releases = 0 }
+        if total then
+          local counted
+          ever, counted = all_time_counts(actor)
+          at = math.min(at, counted)
+        end
       end
     end
 
@@ -196,7 +207,7 @@ function handle()
     if key then
       -- Anyone can ask about a made-up DID, so only accounts with plays are kept.
       if total then
-        save(key, result)
+        save(key, result, at)
         if math.random and math.random(100) == 1 then
           db.raw(
             "DELETE FROM teal_site_cache WHERE (key LIKE 'actor-%' OR key LIKE 'lock:actor-%') AND computed_at < $1",
@@ -205,6 +216,7 @@ function handle()
         end
       end
       result.stale = false
+      result.computedAt = iso(at)
     end
     result.pendingReleases = pending_releases()
     return result
@@ -217,10 +229,12 @@ function handle()
     )[1]
     if not cached then return compute() end
 
-    local stale = (tonumber(cached.computed_at) or 0) < os.time() - MAX_AGE
+    local at = tonumber(cached.computed_at) or 0
+    local stale = at < os.time() - MAX_AGE
     if not (stale and refresh and claim(key)) then
       local result = json.decode(cached.value)
       result.stale = stale
+      result.computedAt = iso(at)
       result.pendingReleases = pending_releases()
       return result
     end

@@ -127,9 +127,14 @@
               "type": "boolean",
               "description": "Set when resolveReleases has album artists to look up."
             },
+            "computedAt": {
+              "type": "string",
+              "format": "datetime",
+              "description": "When the oldest number here was worked out, an hour ago at most. Only on the default first page, the one that's kept."
+            },
             "stale": {
               "type": "boolean",
-              "description": "True when the answer was worked out more than 15 minutes ago. Only on the default first page, the one that's kept."
+              "description": "True when the answer was worked out more than 15 minutes ago. Set along with computedAt."
             }
           }
         }
