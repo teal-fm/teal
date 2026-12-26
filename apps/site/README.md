@@ -69,7 +69,8 @@ the PDS reads `/oauth-client-metadata.json`.
   store 32-bit name hashes and timestamps. Queries check the full names too.
 - `scripts/fm.teal.site.*.lua`: the query and procedure handlers.
   Leaderboards are cached in `teal_site_cache` for 2 minutes to a day, depending
-  on the period. `fm.teal.site.getTopListenerArtists` keeps every artist's #1
+  on the period. A stale one is rebuilt by a HappyView job (`job.run:leaderboard`),
+  which outlives the 30 s Cloudflare gives a background request. `fm.teal.site.getTopListenerArtists` keeps every artist's #1
   listener in `teal_top_listeners`, rebuilt from all plays at most daily.
   A transaction lock keeps slow refreshes from running overlapping scans
   and spilling multiple copies of the leaderboard to disk.
