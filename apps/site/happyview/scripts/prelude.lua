@@ -253,23 +253,31 @@ end
 -- How long music pages, and the album artists they rely on, stay cached.
 local MUSIC_MAX_AGE = 900
 
+-- album_of's answers by key. Relies on HappyView running each request in its own VM.
+local albums = {}
+
 -- The artists whose plays make up `artist`'s album `release`, as a JSON array
 -- of lowercase names, and who the album is by. `artist` is the album's artist
 -- or anyone on it. Someone only pooled into a compilation keeps to their own
 -- plays: across every listener, one name can be many albums. A
 -- compilation only one listener's plays add up to gets everyone it could mean.
 local function album_of(artist, release)
+  local key = "music:album:" .. string.lower(artist) .. "\31" .. string.lower(release)
+  if albums[key] then return albums[key] end
+
   -- Built by hand on existing installations; without it this reads every play.
   local ready = db.raw([[SELECT 1 AS ok FROM pg_index
     WHERE indexrelid = to_regclass('teal_facts_album') AND indisvalid]])[1]
   if not ready then return nil end
 
-  local key = "music:album:" .. string.lower(artist) .. "\31" .. string.lower(release)
   local cached = db.raw(
     "SELECT value FROM teal_site_cache WHERE key = $1 AND computed_at >= $2",
     { key, os.time() - MUSIC_MAX_AGE }
   )[1]
-  if cached then return json.decode(cached.value) end
+  if cached then
+    albums[key] = json.decode(cached.value)
+    return albums[key]
+  end
 
   local args, bind = new_params()
   local plays = " FROM teal_play_facts p WHERE " .. same_name("p.release_name", bind(release))
@@ -301,6 +309,7 @@ local function album_of(artist, release)
       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, computed_at = EXCLUDED.computed_at]],
     { key, json.encode(found), os.time() }
   )
+  albums[key] = found
   return found
 end
 
