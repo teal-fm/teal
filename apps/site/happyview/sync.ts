@@ -101,6 +101,8 @@ async function syncScripts() {
       file === "play.lua"
         ? PLAY_COLLECTIONS.map((collection) => `record.index:${collection}`)
         : [`${PROCEDURES.has(nsid) ? "xrpc.procedure" : "xrpc.query"}:${nsid}`];
+    // Its query queues this job, so the handler has to exist first.
+    if (nsid === "fm.teal.site.getLeaderboard") triggers.unshift("job.run:leaderboard");
     for (const id of triggers) {
       await admin("POST", "/scripts", { id, body });
       console.log(`script ${id}`);
