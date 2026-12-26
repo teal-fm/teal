@@ -19,3 +19,9 @@ CREATE INDEX IF NOT EXISTS teal_facts_release ON teal_play_facts
 CREATE INDEX IF NOT EXISTS teal_facts_album ON teal_play_facts
   (hashtext(lower(release_name)), played_at DESC)
   WHERE release_name IS NOT NULL;
+-- next
+-- The newest play of an album that has a release ID, for covers. Without it, an
+-- album nobody has linked to a release is read in full for every play listed.
+CREATE INDEX IF NOT EXISTS teal_facts_cover ON teal_play_facts
+  (hashtext(lower(artist)), hashtext(lower(release_name)), played_at DESC)
+  WHERE release_name IS NOT NULL AND release_mbid IS NOT NULL;

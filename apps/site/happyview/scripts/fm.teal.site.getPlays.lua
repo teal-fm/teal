@@ -4,7 +4,7 @@ function handle()
   local args, bind = new_params()
   -- cover_mbid: for a play with no release ID, the newest release ID of another
   -- play of the same artist and album, found through the
-  -- teal_facts_release index. Display only, never stored or returned
+  -- teal_facts_cover index. Display only, never stored or returned
   -- as the play's own releaseMbId.
   local cover_fallback =
     "COALESCE(p.release_mbid, (SELECT q.release_mbid FROM teal_play_facts q"
