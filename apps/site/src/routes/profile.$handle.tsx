@@ -14,7 +14,13 @@ import {
 import { TopListenerBadges } from "~/components/TopListenerBadges";
 import { YearInMusicLink } from "~/components/YearInMusic";
 import { getMoreActorStats, getProfilePage } from "~/lib/api";
-import { displayName, listenedTo, profilePath } from "~/lib/format";
+import {
+  displayName,
+  formatDateTime,
+  listenedTo,
+  profilePath,
+  timeAgo,
+} from "~/lib/format";
 import { ActorStats, PERIOD_LABELS, periodOf, type Period } from "~/lib/types";
 
 const PROFILE_PERIODS: Period[] = ["week", "month", "year", "all"];
@@ -28,8 +34,12 @@ export const Route = createFileRoute("/profile/$handle")({
     return period === "month" ? {} : { period };
   },
   loaderDeps: ({ search }) => ({ period: search.period ?? "month" }),
-  loader: ({ params, deps }) =>
-    getProfilePage({ data: { actor: params.handle, period: deps.period } }),
+  loader: {
+    handler: ({ params, deps }) =>
+      getProfilePage({ data: { actor: params.handle, period: deps.period } }),
+    // Going back would otherwise show old numbers, then swap them mid-read.
+    staleReloadMode: "blocking",
+  },
   head: ({ loaderData }) => {
     const name = loaderData
       ? displayName(loaderData.profile, loaderData.profile.did)
@@ -99,15 +109,29 @@ function ProfilePage() {
         )}
 
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <p className="text-neutral-600 dark:text-teal-100/60">
-            {period !== "all" &&
-              `${listenedTo(
-                stats.plays,
-                stats.artistCount,
-                stats.releaseCount,
-                stats.trackCount,
-              )} ${PERIOD_LABELS[period].toLowerCase()}`}
-          </p>
+          <div>
+            <p className="text-neutral-600 dark:text-teal-100/60">
+              {period !== "all" &&
+                `${listenedTo(
+                  stats.plays,
+                  stats.artistCount,
+                  stats.releaseCount,
+                  stats.trackCount,
+                )} ${PERIOD_LABELS[period].toLowerCase()}`}
+            </p>
+            {stats.stale && stats.computedAt && (
+              <p className="text-xs text-neutral-500 dark:text-teal-100/50">
+                Updated{" "}
+                <time
+                  dateTime={stats.computedAt}
+                  title={formatDateTime(stats.computedAt)}
+                  suppressHydrationWarning
+                >
+                  {timeAgo(stats.computedAt)}
+                </time>
+              </p>
+            )}
+          </div>
           <PeriodTabs value={period} periods={PROFILE_PERIODS} />
         </div>
 

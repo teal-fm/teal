@@ -259,6 +259,14 @@ async function actorStats(
     ttl,
   );
   if (raw.pendingReleases) resolveReleases();
+  // A stale answer still renders; HappyView works it out again after this response.
+  if (raw.stale) {
+    happyviewInBackground("fm.teal.site.getActorStats", {
+      did: params.did,
+      period: params.period,
+      refresh: "true",
+    });
+  }
 
   return {
     ...raw,
