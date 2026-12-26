@@ -1,3 +1,4 @@
+import { avatarUrl } from "~/lib/format";
 import type { Profile } from "~/lib/types";
 
 export function Avatar({
@@ -20,10 +21,12 @@ export function Avatar({
       {letter}
       {profile?.avatar && (
         <img
-          src={profile.avatar}
+          src={avatarUrl(profile.avatar, size)}
           alt=""
           loading="lazy"
-          className="absolute inset-0 size-full object-cover"
+          // Not size-full: with a set height, Chrome covers the letter with a
+          // broken image icon when the avatar fails to load.
+          className="absolute inset-0 max-h-full min-h-full w-full object-cover"
         />
       )}
     </span>

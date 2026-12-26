@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { listenedTo, ticksFor } from "../src/lib/format.ts";
+import { avatarUrl, listenedTo, ticksFor } from "../src/lib/format.ts";
 
 const spaces = (text: string) => text.replaceAll("\u00a0", " ");
 
@@ -30,4 +30,28 @@ test("picks round ticks for a chart's axis", () => {
   assert.deepEqual(ticksFor(7), [0, 2, 4, 6]);
   assert.deepEqual(ticksFor(800), [0, 200, 400, 600, 800]);
   assert.deepEqual(ticksFor(1240), [0, 500, 1000]);
+});
+
+const AVATAR = "https://cdn.bsky.app/img/avatar/plain/did:plc:abc/bafkrei";
+const THUMBNAIL =
+  "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:abc/bafkrei";
+
+test("small Bluesky avatars load the thumbnail", () => {
+  assert.equal(avatarUrl(AVATAR, 34), THUMBNAIL);
+  assert.equal(avatarUrl(`${AVATAR}@jpeg`, 34), `${THUMBNAIL}@jpeg`);
+  // 42px is the largest that 128px covers on a 3x screen.
+  assert.equal(avatarUrl(AVATAR, 42), THUMBNAIL);
+  assert.equal(avatarUrl(AVATAR, 43), AVATAR);
+});
+
+test("large, missing and other hosts' avatars are left alone", () => {
+  assert.equal(avatarUrl(AVATAR, 56), AVATAR);
+  assert.equal(avatarUrl(AVATAR, 88), AVATAR);
+  assert.equal(avatarUrl(undefined, 34), undefined);
+  for (const url of [
+    "https://example.com/img/avatar/plain/did:plc:abc/bafkrei",
+    `https://example.com/?url=${AVATAR}`,
+    THUMBNAIL,
+  ])
+    assert.equal(avatarUrl(url, 34), url);
 });

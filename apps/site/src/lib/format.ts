@@ -60,6 +60,15 @@ export function coverUrl(
   return id && `https://coverartarchive.org/${kind}/${id}/front-${size}`;
 }
 
+const BSKY_AVATAR = "https://cdn.bsky.app/img/avatar/";
+
+/** Bluesky's 128px copy of an avatar instead of its 1000px one, when that is sharp on a 3x screen. */
+export function avatarUrl(url: string | undefined, size: number) {
+  return size * 3 <= 128 && url?.startsWith(BSKY_AVATAR)
+    ? url.replace("/img/avatar/", "/img/avatar_thumbnail/")
+    : url;
+}
+
 /** A track length in seconds as "3:07" or "1:02:45". */
 export function duration(seconds: number) {
   const s = Math.max(0, Math.round(seconds));
