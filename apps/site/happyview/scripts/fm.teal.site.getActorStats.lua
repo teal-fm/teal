@@ -1,3 +1,12 @@
+-- A profile's rankings read every play in the period, so its first page is kept
+-- in teal_site_cache. Past MAX_AGE seconds it's still served, marked `stale`,
+-- which prompts the site to call again with refresh=true in the background, and
+-- that call rebuilds it. Past KEEP seconds it's worked out while someone waits.
+-- Nobody should see numbers over an hour old. The site may hold an answer for
+-- another 60 seconds and the browser for 30, and 30 are left for slow replies.
+local MAX_AGE = 900
+local KEEP = 3600 - 120
+
 -- album_rows' plays as the album ranking groups them, a row per album.
 local BY_ALBUM = " FROM credited GROUP BY album, lower(label)"
 
@@ -8,23 +17,25 @@ local function take_total(rows)
   return total
 end
 
-local function save_counts(actor, counts)
+-- `at` is when the plays were read, not when that finished.
+local function save(key, value, at)
   db.raw(
     [[INSERT INTO teal_site_cache (key, value, computed_at) VALUES ($1, $2, $3)
       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, computed_at = EXCLUDED.computed_at]],
-    { "actor-counts:" .. actor, json.encode(counts), os.time() }
+    { key, json.encode(value), at }
   )
 end
 
 -- The lengths of the all-time rankings. Counting reads every play the actor
--- has, so the answer is kept as long as a music page.
+-- has, so the answer is kept as long as a music page. Also returns its time.
 local function all_time_counts(actor)
   local cached = db.raw(
-    "SELECT value FROM teal_site_cache WHERE key = $1 AND computed_at >= $2",
+    "SELECT value, computed_at FROM teal_site_cache WHERE key = $1 AND computed_at >= $2",
     { "actor-counts:" .. actor, os.time() - MUSIC_MAX_AGE }
   )[1]
-  if cached then return json.decode(cached.value) end
+  if cached then return json.decode(cached.value), tonumber(cached.computed_at) or 0 end
 
+  local started = os.time()
   local args, bind = new_params()
   local ever = " FROM teal_play_facts p WHERE p.listener_id = (SELECT id FROM teal_listeners WHERE did = "
     .. bind(actor) .. ")" .. period_filter("all", bind)
@@ -38,8 +49,8 @@ local function all_time_counts(actor)
     album_rows(ever, true) .. " SELECT count(*) AS n FROM (SELECT 1" .. BY_ALBUM .. ") a",
     args
   )[1].n
-  save_counts(actor, counts)
-  return counts
+  save("actor-counts:" .. actor, counts, started)
+  return counts, started
 end
 
 function handle()
@@ -62,12 +73,20 @@ function handle()
     or { tracks = not music.track, releases = not music.track and not music.release }
   local function wanted(ranking) return ranked[ranking] and (not only or only == ranking) end
   local offset = clamp(params.offset, 0, 1000000, 0)
-  local top = " LIMIT " .. clamp(params.limit, 1, 50, 10) .. " OFFSET " .. offset
+  local limit = clamp(params.limit, 1, 50, 10)
+  local top = " LIMIT " .. limit .. " OFFSET " .. offset
   -- Only the first page carries counts; "Load more" already has them.
   local first = offset == 0
   local total_column = first and ", count(*) OVER () AS total" or ""
 
-  return with_schema(function()
+  -- Only what a profile opens with is kept.
+  local key = first and limit == 10 and not ranged and not music and not only
+    and "actor-stats:" .. period .. ":" .. actor or nil
+  local refresh = params.refresh == true or params.refresh == "true" or params.refresh == "1"
+
+  local function compute()
+    -- As old as the oldest number in the answer.
+    local at = os.time()
     local total = db.raw("SELECT plays FROM teal_user_stats WHERE did = $1", { actor })[1]
 
     local args, bind = new_params()
@@ -155,13 +174,18 @@ function handle()
         ever = {}
       elseif period == "all" then
         ever = counts
-        if total then save_counts(actor, counts) end
+        if total then save("actor-counts:" .. actor, counts, at) end
       else
-        ever = total and all_time_counts(actor) or { artists = 0, tracks = 0, releases = 0 }
+        ever = { artists = 0, tracks = 0, releases = 0 }
+        if total then
+          local counted
+          ever, counted = all_time_counts(actor)
+          at = math.min(at, counted)
+        end
       end
     end
 
-    return {
+    local result = {
       did = actor,
       period = period,
       since = params.since,
@@ -179,7 +203,44 @@ function handle()
       artists = artists,
       tracks = tracks,
       releases = releases,
-      pendingReleases = pending_releases(),
     }
+    if key then
+      -- Anyone can ask about a made-up DID, so only accounts with plays are kept.
+      if total then
+        save(key, result, at)
+        if math.random and math.random(100) == 1 then
+          db.raw(
+            "DELETE FROM teal_site_cache WHERE (key LIKE 'actor-%' OR key LIKE 'lock:actor-%') AND computed_at < $1",
+            { os.time() - KEEP }
+          )
+        end
+      end
+      result.stale = false
+      result.computedAt = iso(at)
+    end
+    result.pendingReleases = pending_releases()
+    return result
+  end
+
+  return with_schema(function()
+    local cached = key and db.raw(
+      "SELECT value, computed_at FROM teal_site_cache WHERE key = $1 AND computed_at >= $2",
+      { key, os.time() - KEEP }
+    )[1]
+    if not cached then return compute() end
+
+    local at = tonumber(cached.computed_at) or 0
+    local stale = at < os.time() - MAX_AGE
+    if not (stale and refresh and claim(key)) then
+      local result = json.decode(cached.value)
+      result.stale = stale
+      result.computedAt = iso(at)
+      result.pendingReleases = pending_releases()
+      return result
+    end
+    local ok, result = pcall(compute)
+    release(key)
+    if not ok then error(result, 0) end
+    return result
   end)
 end

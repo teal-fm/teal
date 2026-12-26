@@ -96,6 +96,10 @@ export interface ActorStats {
   tracks: TrackStat[];
   releases: ReleaseStat[];
   pendingReleases?: boolean;
+  /** When a kept answer was worked out, by its oldest number. Not from an older script. */
+  computedAt?: string;
+  /** Over 15 minutes old; HappyView works it out again in the background. */
+  stale?: boolean;
 }
 
 /** Listens per hour, day, month or year of a range, in the viewer's time zone. */
