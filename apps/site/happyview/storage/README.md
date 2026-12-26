@@ -17,6 +17,34 @@ CREATE INDEX CONCURRENTLY teal_facts_album ON teal_play_facts
   (hashtext(lower(release_name)), played_at DESC) WHERE release_name IS NOT NULL;
 ```
 
+## Covers on an existing site
+
+Lists of plays borrow a missing cover from another play of the same album,
+found through `teal_facts_cover`. Fresh installs create it. On an existing
+site, build it by hand, outside a transaction, before or after deploying the
+scripts. Covers are the same without it, but an album nobody has linked to a
+release is slow to list.
+
+```sql
+CREATE INDEX CONCURRENTLY teal_facts_cover ON teal_play_facts
+  (hashtext(lower(artist)), hashtext(lower(release_name)), played_at DESC)
+  WHERE release_name IS NOT NULL AND release_mbid IS NOT NULL;
+```
+
+Check that it's valid. This should return `t`:
+
+```sql
+SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass('teal_facts_cover');
+```
+
+A build that fails or is cancelled leaves an invalid index, which `\di` still
+lists. Writes pay for it, but no query uses it. Drop it, then build it again.
+The same statement removes a working index, with no other change needed:
+
+```sql
+DROP INDEX CONCURRENTLY IF EXISTS teal_facts_cover;
+```
+
 ## Upgrade an existing site
 
 Run the SQL files below with `psql -X -v ON_ERROR_STOP=1 -f <file>` from this
