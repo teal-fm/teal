@@ -486,18 +486,28 @@ export const getListen = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     if (!RKEY.test(data.rkey) || data.rkey === "." || data.rkey === "..")
       throw notFound();
-    const doc = await resolveActor(data.actor);
-    if (!doc) throw notFound();
+    const actor = data.actor.trim().toLowerCase();
+    const resolving = resolveActor(actor);
+    const did = actor.startsWith("did:") ? actor : (await resolving)?.did;
+    if (!did) throw notFound();
 
-    // Slingshot answers some PDSes' missing records with a 500, so one
+    // A DID needs no resolving first, so everything runs at once. Slingshot
+    // answers unknown DIDs' records, and some PDSes' missing ones, with a 500,
+    // so no failure counts until the account is known to exist, and one
     // collection failing mustn't hide the play from the other.
-    const results = await Promise.allSettled(
-      PLAY_COLLECTIONS.map((collection) =>
-        cached(`rec:${doc.did}/${collection}/${data.rkey}`, 15, () =>
-          getRecord(doc.did, collection, data.rkey),
+    const [identity, profiles, ...results] = await Promise.allSettled([
+      resolving,
+      getProfiles([did]),
+      ...PLAY_COLLECTIONS.map((collection) =>
+        cached(`rec:${did}/${collection}/${data.rkey}`, 15, () =>
+          getRecord(did, collection, data.rkey),
         ),
       ),
-    );
+    ]);
+    if (identity.status === "rejected") throw identity.reason;
+    const doc = identity.value;
+    if (!doc) throw notFound();
+
     const records = results.map((result) =>
       result.status === "fulfilled" ? result.value : undefined,
     );
@@ -508,13 +518,13 @@ export const getListen = createServerFn({ method: "GET" })
       if (failed) throw failed.reason;
       throw notFound();
     }
+    if (profiles.status === "rejected") throw profiles.reason;
 
-    const uri = `at://${doc.did}/${PLAY_COLLECTIONS[index]}/${data.rkey}`;
-    const play = playOf(uri, doc.did, record, tidTime(data.rkey));
-    const profiles = await getProfiles([doc.did]);
+    const uri = `at://${did}/${PLAY_COLLECTIONS[index]}/${data.rkey}`;
+    const play = playOf(uri, did, record, tidTime(data.rkey));
     const profile: Profile = {
-      ...profiles[doc.did],
-      did: doc.did,
+      ...profiles.value[did],
+      did,
       handle: doc.handle,
     };
 
