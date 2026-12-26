@@ -162,7 +162,10 @@ pnpm dev   # http://127.0.0.1:3005
 After changing `getActorStats` or `album_rows`, check a profile's counts against
 its rankings with [`happyview/actorStats.test.ts`](happyview/actorStats.test.ts).
 [`happyview/albumRows.test.ts`](happyview/albumRows.test.ts) checks which release
-ID an album without one borrows.
+ID an album without one borrows, and
+[`happyview/actorCounts.test.ts`](happyview/actorCounts.test.ts) when a profile's
+all-time counts are reused. Raise `COUNTS_VERSION` in `getActorStats` if what its
+artist or track counts include changes.
 
 ### Production
 

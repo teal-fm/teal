@@ -8,37 +8,61 @@ local function take_total(rows)
   return total
 end
 
-local function save_counts(actor, counts)
+-- How long the artist and track counts can be reused, however often that happens.
+local REUSE_MAX_AGE = 86400
+-- Raise this when what they count changes, or after running scripts that didn't
+-- mark edits (see index_play), so older ones aren't reused.
+local COUNTS_VERSION = 1
+
+-- `stats` is the actor's teal_user_stats row as it was before counting: a play
+-- that lands meanwhile leaves the counts under a revision that's already gone.
+local function save_counts(actor, counts, stats, counted_at)
   db.raw(
     [[INSERT INTO teal_site_cache (key, value, computed_at) VALUES ($1, $2, $3)
       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, computed_at = EXCLUDED.computed_at]],
-    { "actor-counts:" .. actor, json.encode(counts), os.time() }
+    { "actor-counts:" .. actor, json.encode({
+      artists = counts.artists, tracks = counts.tracks, releases = counts.releases,
+      version = COUNTS_VERSION, revision = stats.revision, countedAt = counted_at or os.time(),
+    }), os.time() }
   )
 end
 
 -- The lengths of the all-time rankings. Counting reads every play the actor
--- has, so the answer is kept as long as a music page.
-local function all_time_counts(actor)
+-- has, so the answer is kept as long as a music page. After that, the artists
+-- and tracks are only counted again if a play was added, changed or deleted, or
+-- one stamped in the future may have come due. Albums also depend on other
+-- people's plays and on MusicBrainz, so they always are.
+local function all_time_counts(actor, stats)
   local cached = db.raw(
-    "SELECT value FROM teal_site_cache WHERE key = $1 AND computed_at >= $2",
-    { "actor-counts:" .. actor, os.time() - MUSIC_MAX_AGE }
+    [[SELECT value, computed_at, EXISTS (
+        SELECT FROM teal_play_facts p WHERE p.listener_id = (SELECT id FROM teal_listeners WHERE did = $2)
+          AND p.played_at > c.computed_at
+      )::integer AS ahead FROM teal_site_cache c WHERE key = $1]],
+    { "actor-counts:" .. actor, actor }
   )[1]
-  if cached then return json.decode(cached.value) end
+  local saved = cached and json.decode(cached.value)
+  if saved and tonumber(cached.computed_at) >= os.time() - MUSIC_MAX_AGE then return saved end
 
   local args, bind = new_params()
   local ever = " FROM teal_play_facts p WHERE p.listener_id = (SELECT id FROM teal_listeners WHERE did = "
     .. bind(actor) .. ")" .. period_filter("all", bind)
-  local counts = db.raw(
-    "SELECT count(DISTINCT artist) AS artists, count(*) AS tracks FROM ("
-      .. "SELECT DISTINCT lower(track) AS track, lower(artist) AS artist"
-      .. " FROM (SELECT p.track, p.artist" .. ever .. " GROUP BY p.track, p.artist) s) t",
-    args
-  )[1]
+  local counts, counted_at
+  if saved and saved.version == COUNTS_VERSION and saved.revision == stats.revision
+    and saved.countedAt >= os.time() - REUSE_MAX_AGE and tonumber(cached.ahead) == 0 then
+    counts, counted_at = saved, saved.countedAt
+  else
+    counts = db.raw(
+      "SELECT count(DISTINCT artist) AS artists, count(*) AS tracks FROM ("
+        .. "SELECT DISTINCT lower(track) AS track, lower(artist) AS artist"
+        .. " FROM (SELECT p.track, p.artist" .. ever .. " GROUP BY p.track, p.artist) s) t",
+      args
+    )[1]
+  end
   counts.releases = db.raw(
     album_rows(ever, true) .. " SELECT count(*) AS n FROM (SELECT 1" .. BY_ALBUM .. ") a",
     args
   )[1].n
-  save_counts(actor, counts)
+  save_counts(actor, counts, stats, counted_at)
   return counts
 end
 
@@ -68,7 +92,8 @@ function handle()
   local total_column = first and ", count(*) OVER () AS total" or ""
 
   return with_schema(function()
-    local total = db.raw("SELECT plays FROM teal_user_stats WHERE did = $1", { actor })[1]
+    -- xmin changes with every write to the row, so it's the revision of their plays.
+    local total = db.raw("SELECT plays, xmin::text AS revision FROM teal_user_stats WHERE did = $1", { actor })[1]
 
     local args, bind = new_params()
     local mine, refused = actor_plays(params, period, bind)
@@ -155,9 +180,9 @@ function handle()
         ever = {}
       elseif period == "all" then
         ever = counts
-        if total then save_counts(actor, counts) end
+        if total then save_counts(actor, counts, total) end
       else
-        ever = total and all_time_counts(actor) or { artists = 0, tracks = 0, releases = 0 }
+        ever = total and all_time_counts(actor, total) or { artists = 0, tracks = 0, releases = 0 }
       end
     end
 

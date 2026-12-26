@@ -93,6 +93,9 @@ async function syncScripts() {
   const files = (await readdir(dir)).filter(
     (file) => file.endsWith(".lua") && file !== "prelude.lua",
   );
+  // Last, since it relies on every script that writes plays marking its edits.
+  const reader = "fm.teal.site.getActorStats.lua";
+  files.sort((a, b) => Number(a === reader) - Number(b === reader));
 
   for (const file of files) {
     const body = `${prelude}\n${await readFile(join(dir, file), "utf8")}`;

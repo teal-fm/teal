@@ -465,6 +465,13 @@ local PLAY_COLLECTIONS = { ["fm.teal.feed.play"] = true, ["fm.teal.alpha.feed.pl
 -- Copies one play into teal_listens. Called by the record script as plays are
 -- indexed and by the edit procedure, so an edit shows without waiting for the
 -- firehose to echo it back.
+--
+-- Adding or deleting a play writes its listener's teal_user_stats row, which is
+-- how getActorStats knows to count again. Changing one doesn't, so this rewrites
+-- the row in the same statement. The record script's action can't tell: backfills,
+-- and a stable copy of an alpha play, arrive as creates. Postgres's count of rows
+-- updated can (it needs track_counts, as autovacuum does), but may still include
+-- the connection's last few transactions, so compare it before and after.
 local function index_play(uri, did, rkey, collection, record)
   local play = play_of(uri, did, record)
   local played = parse_time(record and record.playedTime) or tid_time(rkey) or os.time()
@@ -472,8 +479,16 @@ local function index_play(uri, did, rkey, collection, record)
   -- NULLIF turns them back into NULL. Booleans arrive as integers.
   with_schema(function()
     db.raw([[
-      INSERT INTO teal_listens (did, rkey, uri, stable, played_at, track, artist, release_name, release_mbid)
-      VALUES ($1, $2, $3, $4::integer = 1, $5, $6, NULLIF($7, ''), NULLIF($8, ''), NULLIF($9, ''))
+      WITH before AS MATERIALIZED (
+        SELECT pg_stat_get_xact_tuples_updated('teal_play_facts'::regclass) AS updated
+      ), put AS (
+        INSERT INTO teal_listens (did, rkey, uri, stable, played_at, track, artist, release_name, release_mbid)
+        SELECT $1, $2, $3, $4::integer = 1, $5::bigint, $6, NULLIF($7, ''), NULLIF($8, ''), NULLIF($9, '')
+        FROM before
+        RETURNING pg_stat_get_xact_tuples_updated('teal_play_facts'::regclass)
+          > (SELECT updated FROM before) AS changed
+      )
+      UPDATE teal_user_stats SET plays = plays WHERE did = $1 AND (SELECT changed FROM put)
     ]], {
       did, rkey, uri, collection == "fm.teal.feed.play" and 1 or 0, played, play.trackName,
       play.artists[1] or "", play.releaseName or "", play.releaseMbId or "",
