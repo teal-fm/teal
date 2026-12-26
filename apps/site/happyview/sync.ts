@@ -25,6 +25,8 @@ const PROCEDURES = new Set([
   "fm.teal.site.updatePlay",
   "fm.teal.site.deletePlay",
   "fm.teal.site.exportPlays",
+  "fm.teal.site.scanPlays",
+  "fm.teal.site.mergePlays",
 ]);
 /** What signing in asks of a PDS: writes to the play collections and nothing else. */
 const SCOPES = ["atproto", ...PLAY_COLLECTIONS.map((c) => `repo:${c}`)].join(" ");
