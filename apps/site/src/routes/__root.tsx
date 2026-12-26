@@ -39,7 +39,9 @@ export const Route = createRootRoute({
       },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,200..900;1,200..900&family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=Fraunces:ital,opsz,wght@0,9..144,100..900;1,9..144,100..900&display=swap",
+        // Only the styles the site uses. Add any new weight or italic here, or
+        // the browser will fake it.
+        href: "https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@1,600&family=DM+Sans:opsz,wght@9..40,100..1000&family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,400&display=swap",
       },
       { rel: "stylesheet", href: appCss },
     ],
