@@ -2,7 +2,8 @@
 -- page's stats read every play of the artist, so answers are kept in
 -- teal_site_cache for MUSIC_MAX_AGE. Expired entries are swept now and then.
 
-local function compute(period, top, offset)
+-- The names, cover and count of every play of this music, whatever the period.
+local function about_music()
   -- Names as most listeners' clients write them. mode() skips NULLs. Each one
   -- sorts every play, so only ask for the names this page has.
   local names = ""
@@ -13,13 +14,34 @@ local function compute(period, top, offset)
     names = names .. " mode() WITHIN GROUP (ORDER BY p.release_name) AS release_name,"
   end
   local all_args, bind_all = new_params()
-  local about = db.raw(
+  return db.raw(
     "SELECT count(*) AS plays," .. names .. [[
         mode() WITHIN GROUP (ORDER BY p.artist) AS artist,
         mode() WITHIN GROUP (ORDER BY p.release_mbid) AS release_mbid
       FROM teal_play_facts p WHERE true]] .. music_filter(params, bind_all) .. period_filter("all", bind_all),
     all_args
   )[1] or {}
+end
+
+-- `ever` is a fresh all-time answer for the same music, if there is one.
+local function compute(period, top, offset, ever)
+  local is_album = str(params.release) and not str(params.track)
+  local album = is_album and album_of(params.artist, params.release) or {}
+
+  local about
+  -- An album's `ever.artist` came from album_of, whose answers are already up to
+  -- MUSIC_MAX_AGE old. Without a newer one from there, ask again.
+  if ever and (album.artist or not is_album) then
+    about = {
+      plays = ever.totalPlays,
+      artist = ever.artist,
+      track = ever.trackName,
+      release_name = ever.releaseName,
+      release_mbid = ever.releaseMbId,
+    }
+  else
+    about = about_music()
+  end
 
   local args, bind = new_params()
   local plays = " FROM teal_play_facts p WHERE true" .. music_filter(params, bind) .. period_filter(period, bind)
@@ -58,8 +80,9 @@ local function compute(period, top, offset)
     end
   end
 
-  local album = str(params.release) and not str(params.track)
-    and album_of(params.artist, params.release) or {}
+  -- This period's plays can include some from after `about` was counted.
+  local total_plays = tonumber(about.plays) or 0
+  if total_plays > 0 then total_plays = math.max(total_plays, total) end
 
   return {
     period = period,
@@ -69,7 +92,7 @@ local function compute(period, top, offset)
     trackName = str(params.track) and about.track or nil,
     releaseName = (str(params.track) or str(params.release)) and about.release_name or nil,
     releaseMbId = about.release_mbid,
-    totalPlays = about.plays or 0,
+    totalPlays = total_plays,
     plays = total,
     listenerCount = #per_did,
     listeners = toarray(listeners),
@@ -89,6 +112,14 @@ local function cache_key(period, limit, offset)
   )
 end
 
+local function cached_answer(key, fresh_after)
+  local cached = db.raw(
+    "SELECT value FROM teal_site_cache WHERE key = $1 AND computed_at >= $2",
+    { key, fresh_after }
+  )[1]
+  return cached and json.decode(cached.value)
+end
+
 function handle()
   if not str(params.artist) then
     return refuse("InvalidRequest", "artist is required")
@@ -99,20 +130,23 @@ function handle()
   local key = cache_key(period, limit, offset)
 
   return with_schema(function()
-    local fresh_after = os.time() - MUSIC_MAX_AGE
-    local cached = db.raw(
-      "SELECT value FROM teal_site_cache WHERE key = $1 AND computed_at >= $2",
-      { key, fresh_after }
-    )[1]
-    if cached then return json.decode(cached.value) end
+    local started = os.time()
+    local fresh_after = started - MUSIC_MAX_AGE
+    local cached = cached_answer(key, fresh_after)
+    if cached then return cached end
 
-    local result = compute(period, " LIMIT " .. limit .. " OFFSET " .. offset, offset)
+    -- Every period has the same names, cover and total, and those are the slow
+    -- part, so take them from the all-time page the site opens on. That one
+    -- never borrows, so nothing here gets older than two MUSIC_MAX_AGEs.
+    local ever_key = cache_key("all", 10, 0)
+    local ever = key ~= ever_key and cached_answer(ever_key, fresh_after) or nil
+    local result = compute(period, " LIMIT " .. limit .. " OFFSET " .. offset, offset, ever)
     -- Nothing played yet is a 404, and the first play should end it.
     if result.totalPlays == 0 then return result end
     db.raw(
       [[INSERT INTO teal_site_cache (key, value, computed_at) VALUES ($1, $2, $3)
         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, computed_at = EXCLUDED.computed_at]],
-      { key, json.encode(result), os.time() }
+      { key, json.encode(result), started }
     )
     if math.random and math.random(100) == 1 then
       db.raw(
