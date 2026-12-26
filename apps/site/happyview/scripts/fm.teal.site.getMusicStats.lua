@@ -3,13 +3,19 @@
 -- teal_site_cache for MUSIC_MAX_AGE. Expired entries are swept now and then.
 
 local function compute(period, top, offset)
-  -- Names as most listeners' clients write them. mode() skips NULLs.
+  -- Names as most listeners' clients write them. mode() skips NULLs. Each one
+  -- sorts every play, so only ask for the names this page has.
+  local names = ""
+  if str(params.track) then
+    names = names .. " mode() WITHIN GROUP (ORDER BY p.track) AS track,"
+  end
+  if str(params.track) or str(params.release) then
+    names = names .. " mode() WITHIN GROUP (ORDER BY p.release_name) AS release_name,"
+  end
   local all_args, bind_all = new_params()
   local about = db.raw(
-    [[SELECT count(*) AS plays,
+    "SELECT count(*) AS plays," .. names .. [[
         mode() WITHIN GROUP (ORDER BY p.artist) AS artist,
-        mode() WITHIN GROUP (ORDER BY p.track) AS track,
-        mode() WITHIN GROUP (ORDER BY p.release_name) AS release_name,
         mode() WITHIN GROUP (ORDER BY p.release_mbid) AS release_mbid
       FROM teal_play_facts p WHERE true]] .. music_filter(params, bind_all) .. period_filter("all", bind_all),
     all_args
