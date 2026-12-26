@@ -10,6 +10,7 @@ import { Link } from "@tanstack/react-router";
 import {
   ChartNoAxesColumn,
   CirclePlus,
+  CopyCheck,
   Download,
   LoaderCircle,
   LogIn,
@@ -205,6 +206,10 @@ export function Account({
           <Link to="/add" onClick={() => setOpen(false)} className={item}>
             <CirclePlus aria-hidden className="size-4" />
             Add listens
+          </Link>
+          <Link to="/duplicates" onClick={() => setOpen(false)} className={item}>
+            <CopyCheck aria-hidden className="size-4" />
+            Find duplicates
           </Link>
           {typeof exportProgress === "object" ? (
             <div className="flex items-center gap-2.5 pl-3 text-sm">

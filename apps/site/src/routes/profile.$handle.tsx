@@ -14,8 +14,9 @@ import {
 import { TopListenerBadges } from "~/components/TopListenerBadges";
 import { YearInMusicLink } from "~/components/YearInMusic";
 import { getMoreActorStats, getProfilePage } from "~/lib/api";
+import { useOwns } from "~/lib/auth";
 import { displayName, listenedTo, profilePath } from "~/lib/format";
-import { ActorStats, PERIOD_LABELS, periodOf, type Period } from "~/lib/types";
+import { PERIOD_LABELS, periodOf, type ActorStats, type Period } from "~/lib/types";
 
 const PROFILE_PERIODS: Period[] = ["week", "month", "year", "all"];
 
@@ -45,6 +46,7 @@ function ProfilePage() {
     Route.useLoaderData();
   const { period } = Route.useLoaderDeps();
   const name = displayName(profile, profile.did);
+  const owns = useOwns(profile.did);
   function createGetMore<TKey extends RankingKey>(key: TKey) {
     return async (offset: number) =>
       await getMoreActorStats({
@@ -139,13 +141,20 @@ function ProfilePage() {
           <Card
             title="Listens"
             action={
-              <Link
-                to="/profile/$handle/library"
-                params={{ handle: profilePath(profile, profile.did) }}
-                className="text-sm font-medium text-teal-700 hover:underline dark:text-teal-300"
-              >
-                View library
-              </Link>
+              <div className="flex flex-wrap justify-end gap-x-4 gap-y-1 text-sm font-medium text-teal-700 dark:text-teal-300">
+                {owns && (
+                  <Link to="/duplicates" className="hover:underline">
+                    Find duplicates
+                  </Link>
+                )}
+                <Link
+                  to="/profile/$handle/library"
+                  params={{ handle: profilePath(profile, profile.did) }}
+                  className="hover:underline"
+                >
+                  View library
+                </Link>
+              </div>
             }
           >
             <PlayList initial={plays} filter={{ did: profile.did }} />

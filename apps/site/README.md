@@ -36,6 +36,15 @@ listen's record key is a TID made from when it was played and a hash of its
 recording, so sending the same listen again changes nothing. The reply says how
 many were saved, so after a failure the page retries only from there.
 
+**Find duplicates** opens `/duplicates` from the account menu or your own
+profile. The read-only `fm.teal.site.scanPlays` procedure checks up to 10,000
+indexed listens per page, returning up to 500 candidates close in time or at a
+page boundary. The browser groups distinct record keys within five seconds of
+the newest play in a group. It compares MusicBrainz recording IDs, falling back
+to the title, version and ordered artist names when an ID is missing. It skips
+records without a usable playback time. Review links open each listen in a new
+tab so the scan stays available.
+
 **Download listens (ZIP)** fetches your public repository CAR directly from
 your PDS without sending credentials. A browser worker checks the repository
 DID and reads just the two Teal play collections. The ZIP contains JSON arrays

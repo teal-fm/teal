@@ -46,7 +46,7 @@ interface AuthContext {
   cancelExport: () => void;
   startExport: (source?: "repo" | "index") => Promise<void>;
   /** Calls one of the site's HappyView procedures as the signed-in person. */
-  call: <T>(nsid: string, input: unknown) => Promise<T>;
+  call: <T>(nsid: string, input: unknown, signal?: AbortSignal) => Promise<T>;
 }
 
 const Context = createContext<AuthContext | undefined>(undefined);
@@ -130,12 +130,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await current?.signOut().catch(() => undefined);
   };
 
-  const call = async <T,>(nsid: string, input: unknown): Promise<T> => {
+  const call = async <T,>(
+    nsid: string,
+    input: unknown,
+    signal?: AbortSignal,
+  ): Promise<T> => {
     if (!session.current) throw new Error("Sign in first.");
     const response = await session.current.fetchHandler(`/xrpc/${nsid}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(input),
+      signal,
     });
     const body = (await response.json().catch(() => undefined)) as
       | (T & { error?: string; message?: string })
