@@ -395,8 +395,16 @@ export const getActorHistory = createServerFn({ method: "GET" })
     return { ...history, buckets: list(history.buckets) };
   });
 
+interface MoreActorStatsQuery {
+  did: string;
+  period: Period;
+  /** The one ranking to work out; tabs opened before this existed leave it out. */
+  only?: Ranking;
+  offset: number;
+}
+
 export const getMoreActorStats = createServerFn({ method: "GET" })
-  .validator((data: { did: string; period: Period; offset: number }) => {
+  .validator((data: MoreActorStatsQuery) => {
     if (typeof data?.did !== "string" || !data.did.startsWith("did:"))
       throw new Error("did is required");
     if (
@@ -408,8 +416,8 @@ export const getMoreActorStats = createServerFn({ method: "GET" })
 
     return data;
   })
-  .handler(({ data: { did, period, offset } }) =>
-    actorStats({ did, period, limit: 10, offset }),
+  .handler(({ data: { did, period, only, offset } }) =>
+    actorStats({ did, period, only, limit: 10, offset }),
   );
 
 /** An artist, track or album page: its leaderboards and latest listens. */
