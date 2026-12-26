@@ -53,6 +53,10 @@
             "minimum": 0,
             "maximum": 1000000,
             "default": 0
+          },
+          "refresh": {
+            "type": "boolean",
+            "description": "Work the answer out again now if it's stale. The site sends this in the background after a stale answer."
           }
         }
       },
@@ -122,6 +126,10 @@
             "pendingReleases": {
               "type": "boolean",
               "description": "Set when resolveReleases has album artists to look up."
+            },
+            "stale": {
+              "type": "boolean",
+              "description": "True when the answer was worked out more than 15 minutes ago. Only on the default first page, the one that's kept."
             }
           }
         }

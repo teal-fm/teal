@@ -73,6 +73,10 @@ the PDS reads `/oauth-client-metadata.json`.
   listener in `teal_top_listeners`, rebuilt from all plays at most daily.
   A transaction lock keeps slow refreshes from running overlapping scans
   and spilling multiple copies of the leaderboard to disk.
+  A profile's first page of `fm.teal.site.getActorStats` is cached too: fresh
+  for 15 minutes, then served stale while the site refreshes it in the
+  background, and worked out anew after 6 hours (`MAX_AGE` and `KEEP` in the
+  script).
 - `scripts/fm.teal.site.getActorHistory.lua`: someone's listens per hour, day,
   month or year of a range, for the library's chart. Postgres's own time zone
   data decides where local days start. Its Debian image lacks some old names

@@ -96,6 +96,8 @@ export interface ActorStats {
   tracks: TrackStat[];
   releases: ReleaseStat[];
   pendingReleases?: boolean;
+  /** Kept a while; HappyView works it out again in the background. Not from an older script. */
+  stale?: boolean;
 }
 
 /** Listens per hour, day, month or year of a range, in the viewer's time zone. */

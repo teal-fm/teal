@@ -1,3 +1,10 @@
+-- A profile's rankings read every play in the period, so its first page is kept
+-- in teal_site_cache. Past MAX_AGE seconds it's still served, marked `stale`,
+-- which prompts the site to call again with refresh=true in the background, and
+-- that call rebuilds it. Past KEEP seconds it's worked out while someone waits.
+local MAX_AGE = 900
+local KEEP = 21600
+
 -- album_rows' plays as the album ranking groups them, a row per album.
 local BY_ALBUM = " FROM credited GROUP BY album, lower(label)"
 
@@ -8,11 +15,11 @@ local function take_total(rows)
   return total
 end
 
-local function save_counts(actor, counts)
+local function save(key, value)
   db.raw(
     [[INSERT INTO teal_site_cache (key, value, computed_at) VALUES ($1, $2, $3)
       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, computed_at = EXCLUDED.computed_at]],
-    { "actor-counts:" .. actor, json.encode(counts), os.time() }
+    { key, json.encode(value), os.time() }
   )
 end
 
@@ -38,7 +45,7 @@ local function all_time_counts(actor)
     album_rows(ever, true) .. " SELECT count(*) AS n FROM (SELECT 1" .. BY_ALBUM .. ") a",
     args
   )[1].n
-  save_counts(actor, counts)
+  save("actor-counts:" .. actor, counts)
   return counts
 end
 
@@ -62,12 +69,18 @@ function handle()
     or { tracks = not music.track, releases = not music.track and not music.release }
   local function wanted(ranking) return ranked[ranking] and (not only or only == ranking) end
   local offset = clamp(params.offset, 0, 1000000, 0)
-  local top = " LIMIT " .. clamp(params.limit, 1, 50, 10) .. " OFFSET " .. offset
+  local limit = clamp(params.limit, 1, 50, 10)
+  local top = " LIMIT " .. limit .. " OFFSET " .. offset
   -- Only the first page carries counts; "Load more" already has them.
   local first = offset == 0
   local total_column = first and ", count(*) OVER () AS total" or ""
 
-  return with_schema(function()
+  -- Only what a profile opens with is kept.
+  local key = first and limit == 10 and not ranged and not music and not only
+    and "actor-stats:" .. period .. ":" .. actor or nil
+  local refresh = params.refresh == true or params.refresh == "true" or params.refresh == "1"
+
+  local function compute()
     local total = db.raw("SELECT plays FROM teal_user_stats WHERE did = $1", { actor })[1]
 
     local args, bind = new_params()
@@ -155,13 +168,13 @@ function handle()
         ever = {}
       elseif period == "all" then
         ever = counts
-        if total then save_counts(actor, counts) end
+        if total then save("actor-counts:" .. actor, counts) end
       else
         ever = total and all_time_counts(actor) or { artists = 0, tracks = 0, releases = 0 }
       end
     end
 
-    return {
+    local result = {
       did = actor,
       period = period,
       since = params.since,
@@ -179,7 +192,41 @@ function handle()
       artists = artists,
       tracks = tracks,
       releases = releases,
-      pendingReleases = pending_releases(),
     }
+    if key then
+      -- Anyone can ask about a made-up DID, so only accounts with plays are kept.
+      if total then
+        save(key, result)
+        if math.random and math.random(100) == 1 then
+          db.raw(
+            "DELETE FROM teal_site_cache WHERE (key LIKE 'actor-%' OR key LIKE 'lock:actor-%') AND computed_at < $1",
+            { os.time() - KEEP }
+          )
+        end
+      end
+      result.stale = false
+    end
+    result.pendingReleases = pending_releases()
+    return result
+  end
+
+  return with_schema(function()
+    local cached = key and db.raw(
+      "SELECT value, computed_at FROM teal_site_cache WHERE key = $1 AND computed_at >= $2",
+      { key, os.time() - KEEP }
+    )[1]
+    if not cached then return compute() end
+
+    local stale = (tonumber(cached.computed_at) or 0) < os.time() - MAX_AGE
+    if not (stale and refresh and claim(key)) then
+      local result = json.decode(cached.value)
+      result.stale = stale
+      result.pendingReleases = pending_releases()
+      return result
+    end
+    local ok, result = pcall(compute)
+    release(key)
+    if not ok then error(result, 0) end
+    return result
   end)
 end
