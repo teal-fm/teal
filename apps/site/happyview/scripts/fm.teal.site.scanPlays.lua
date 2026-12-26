@@ -35,8 +35,11 @@ function handle()
         SELECT * FROM neighbours WHERE newer - played_at <= 5 OR played_at - older <= 5
         ORDER BY played_at DESC, rkey DESC LIMIT 500
       )
-      SELECT c.uri, c.played_at, c.rkey, c.scanned, r.record
+      SELECT c.uri, c.played_at, c.rkey, c.scanned, r.record, r.cid, twin.cid AS twin_cid
       FROM candidates c LEFT JOIN happyview_records r ON r.uri = c.uri
+      LEFT JOIN happyview_records twin ON twin.uri = 'at://' || r.did ||
+        CASE r.collection WHEN 'fm.teal.feed.play' THEN '/fm.teal.alpha.feed.play/'
+          ELSE '/fm.teal.feed.play/' END || c.rkey
       ORDER BY c.played_at DESC, c.rkey DESC
     ]], args)
   end)
@@ -48,6 +51,8 @@ function handle()
     -- playback times, or an entire import might look like duplicates.
     if record and parse_time(record.playedTime) == tonumber(row.played_at) and str(record.trackName) then
       local play = play_of(row.uri, caller_did, record)
+      play.cid = str(row.cid)
+      play.twinCid = str(row.twin_cid)
       play.playedTime = iso(tonumber(row.played_at))
       table.insert(plays, play)
     end

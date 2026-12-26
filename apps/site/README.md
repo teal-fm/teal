@@ -45,6 +45,20 @@ to the title, version and ordered artist names when an ID is missing. It skips
 records without a usable playback time. Review links open each listen in a new
 tab so the scan stays available.
 
+Select groups to keep one listen from each. The suggestion favors more
+complete metadata, then the earliest playback time. The confirmation lists
+every deletion and lets you opt into copying missing recording and release
+IDs, duration and ISRC when the other copies agree. Release IDs must match
+the album name and edition. The chosen record keeps its time and source.
+
+The signed-in `fm.teal.site.mergePlays` procedure checks ownership, distinct
+record keys, playback times, track identity and the indexed CIDs of both
+collections before writing. Each call handles one group and up to ten
+deletions. It saves any additions to the chosen record before deleting the
+other plays and their legacy twins. Writes to the PDS are sequential and
+cannot be rolled back together. Stopping finishes the current batch. On an
+error, scan again to see what remains before trying another cleanup.
+
 **Download listens (ZIP)** fetches your public repository CAR directly from
 your PDS without sending credentials. A browser worker checks the repository
 DID and reads just the two Teal play collections. The ZIP contains JSON arrays

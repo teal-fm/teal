@@ -16,6 +16,9 @@ export function periodOf(value: unknown, fallback: Period): Period {
 }
 
 export interface Play {
+  /** Versions seen by the duplicate scan, including the other collection if present. */
+  cid?: string;
+  twinCid?: string;
   uri: string;
   did: string;
   trackName: string;

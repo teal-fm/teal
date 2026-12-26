@@ -13,6 +13,8 @@
       "properties": {
         "uri": { "type": "string", "format": "at-uri" },
         "did": { "type": "string", "format": "did" },
+        "cid": { "type": "string", "format": "cid" },
+        "twinCid": { "type": "string", "format": "cid" },
         "trackName": { "type": "string" },
         "trackDiscriminant": { "type": "string" },
         "artists": { "type": "array", "items": { "type": "string" } },
