@@ -162,9 +162,12 @@ its rankings with [`happyview/actorStats.test.ts`](happyview/actorStats.test.ts)
   Postgres allows 100 connections, so HappyView's pools are sized to fit:
   `DATABASE_MAX_CONNECTIONS=24` and `BACKFILL_CONCURRENT_RESOLUTION=30`, for a
   64-connection backfill pool.
-- **Postgres tuning:** the container is capped at 4 GB, and Postgres is tuned
-  for it with `ALTER SYSTEM`, which the Railway image keeps across restarts:
-  `shared_buffers=1GB`, `effective_cache_size=3GB`, `work_mem=32MB`,
+- **Postgres tuning:** the container is capped at 2 GB, because Railway bills
+  for the page cache too and it grows to fill any cap. **Raise the cap to 4 GB
+  before a backfill** (it applies without a restart) and lower it afterwards: a
+  backfill's extra connections could run Postgres out of memory. Postgres is tuned
+  for the cap with `ALTER SYSTEM`, which the Railway image keeps across restarts:
+  `shared_buffers=512MB`, `effective_cache_size=1280MB`, `work_mem=32MB`,
   `maintenance_work_mem=256MB`, `autovacuum_work_mem=128MB`, `jit=off`,
   `checkpoint_timeout=15min`, `max_wal_size=4GB`, `wal_compression=lz4` and
   `track_io_timing=on`. `teal_play_facts` and `happyview_records` vacuum after 1% new
