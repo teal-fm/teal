@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 
 const BLUESKY = "https://bsky.app/profile/did:plc:iwhuynr6mm6xxuh25o4do2tx";
+const COLIBRI = "https://colibri.social/invite/SMzfS5mYUC";
 const DISCORD = "https://discord.gg/DMSZ3xFUpk";
 const GITHUB = "https://github.com/teal-fm";
 
@@ -116,18 +117,22 @@ export function Landing() {
       <div className="mx-auto mt-20 max-w-md">
         <div className="rounded-xl border border-teal-500/20 bg-white/10 p-6 backdrop-blur-lg">
           <h2 className="mb-4 text-xl font-semibold text-black/50 dark:text-white/50">
-            Stay updated (soon)
+            Join the community
           </h2>
           <p className="text-gray-700 dark:text-teal-100">
-            Join our{" "}
+            Chat with us on{" "}
+            <a href={COLIBRI} className="underline">
+              Colibri
+            </a>{" "}
+            or{" "}
             <a href={DISCORD} className="underline">
-              Discord Server
+              Discord
             </a>{" "}
-            and follow our{" "}
+            and follow us on{" "}
             <a href={BLUESKY} className="underline">
-              Bluesky account
+              Bluesky
             </a>{" "}
-            to stay up to date with the latest news and updates.
+            for updates.
           </p>
         </div>
       </div>
@@ -153,10 +158,10 @@ export function Landing() {
       </div>
 
       <footer className="mt-10 pb-8 text-center text-teal-600 dark:text-teal-400/60">
-        <p>© {new Date().getFullYear()} teal computing, LLC - coming soon</p>
-        <p>
+        <p>© {new Date().getFullYear()} teal computing, LLC</p>
+        <a href={GITHUB} className="hover:underline">
           <span className="font-display italic">forever</span> open source
-        </p>
+        </a>
       </footer>
     </div>
   );
