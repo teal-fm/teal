@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { CopyCheck, Menu } from "lucide-react";
 
 import {
   getActorHistory,
@@ -7,6 +8,7 @@ import {
   getPlays,
   type PlaysFilter,
 } from "~/lib/api";
+import { useOwns } from "~/lib/auth";
 import {
   dateRangeError,
   daysOfPreset,
@@ -26,6 +28,7 @@ import { Avatar } from "./Avatar";
 import { Card, Empty } from "./Card";
 import { Cover } from "./Cover";
 import { DateRangePicker } from "./DateRangePicker";
+import { dropdownItem, dropdownMenu, useDropdown } from "./Dropdown";
 import { Header } from "./Header";
 import { HistoryChart } from "./HistoryChart";
 import { LibraryRanking } from "./LibraryRanking";
@@ -127,21 +130,53 @@ function Figure({ label, value }: { label: string; value?: ReactNode }) {
   );
 }
 
-function LibraryHeader({ profile }: { profile: Profile }) {
+/** Occasional jobs for someone's own library, out of the way of browsing it. */
+function LibraryMenu() {
+  const { open, setOpen, root } = useDropdown();
+
   return (
-    <Link
-      to="/profile/$handle"
-      params={{ handle: profilePath(profile, profile.did) }}
-      className="group mb-6 inline-flex max-w-full items-center gap-4"
-    >
-      <Avatar profile={profile} size={56} />
-      <span className="min-w-0">
-        <span className="block truncate text-sm text-neutral-600 group-hover:underline dark:text-teal-100/60">
-          {displayName(profile, profile.did)}
+    <div ref={root} className="relative shrink-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label="Library options"
+        onClick={() => setOpen(!open)}
+        className="block rounded-full p-2.5 text-neutral-600 transition hover:bg-teal-500/10 dark:text-teal-100/60"
+      >
+        <Menu aria-hidden className="size-5" />
+      </button>
+      {open && (
+        <div className={`${dropdownMenu} w-52`}>
+          <Link to="/duplicates" className={dropdownItem}>
+            <CopyCheck aria-hidden className="size-4" />
+            Find duplicates
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LibraryHeader({ profile }: { profile: Profile }) {
+  const owns = useOwns(profile.did);
+
+  return (
+    <div className="mb-6 flex items-center justify-between gap-4">
+      <Link
+        to="/profile/$handle"
+        params={{ handle: profilePath(profile, profile.did) }}
+        className="group inline-flex min-w-0 items-center gap-4"
+      >
+        <Avatar profile={profile} size={56} />
+        <span className="min-w-0">
+          <span className="block truncate text-sm text-neutral-600 group-hover:underline dark:text-teal-100/60">
+            {displayName(profile, profile.did)}
+          </span>
+          <h1 className="font-display text-3xl font-medium">Library</h1>
         </span>
-        <h1 className="font-display text-3xl font-medium">Library</h1>
-      </span>
-    </Link>
+      </Link>
+      {owns && <LibraryMenu />}
+    </div>
   );
 }
 
