@@ -1,16 +1,32 @@
+local COVER_POOL = 50
+
+-- A record's releaseDiscriminant, in lowercase, or "". Postgres can't read JSON
+-- text with a NUL in it, and one such record would fail the whole list.
+local function edition(record)
+  return "lower(CASE WHEN strpos(" .. record .. ", '\\u0000') > 0 THEN ''"
+    .. " ELSE COALESCE(" .. record .. "::json->>'releaseDiscriminant', '') END)"
+end
+
 -- The cursor is "<played_at>|<rkey>" of the last play on the previous page.
 function handle()
   local limit = clamp(params.limit, 1, 100, 30)
   local args, bind = new_params()
   -- cover_mbid: for a play with no release ID, the newest release ID of another
   -- play of the same artist and album, found through the
-  -- teal_facts_cover index. Display only, never stored or returned
-  -- as the play's own releaseMbId.
-  local cover_fallback =
-    "COALESCE(p.release_mbid, (SELECT q.release_mbid FROM teal_play_facts q"
+  -- teal_facts_cover index. Editions often look different, so a play with the
+  -- same discriminant comes first, if one of the newest COVER_POOL has it. Only
+  -- the record has that, and reading stops at the first match. Display only,
+  -- never stored or returned as the play's own releaseMbId.
+  local lenders = " FROM teal_listens q"
     .. " WHERE " .. same_name("q.artist", "p.artist")
     .. " AND " .. same_name("q.release_name", "p.release_name")
-    .. " AND q.release_mbid IS NOT NULL ORDER BY q.played_at DESC LIMIT 1)) AS cover_mbid"
+    .. " AND q.release_mbid IS NOT NULL ORDER BY q.played_at DESC LIMIT "
+  local cover_fallback =
+    "COALESCE(p.release_mbid, (SELECT c.release_mbid"
+    .. " FROM (SELECT q.release_mbid, q.uri, q.played_at" .. lenders .. COVER_POOL .. ") c"
+    .. " JOIN happyview_records e ON e.uri = c.uri"
+    .. " WHERE " .. edition("e.record") .. " = " .. edition("r.record")
+    .. " ORDER BY c.played_at DESC LIMIT 1), (SELECT q.release_mbid" .. lenders .. "1)) AS cover_mbid"
   local sql = "SELECT p.uri, p.did, p.rkey, p.played_at, " .. cover_fallback
     .. ", r.record FROM teal_listens p"
     .. " JOIN happyview_records r ON r.uri = p.uri WHERE true" .. period_filter("all", bind)

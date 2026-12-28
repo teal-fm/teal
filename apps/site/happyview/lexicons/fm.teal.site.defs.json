@@ -28,7 +28,7 @@
         "releaseMbId": { "type": "string" },
         "coverMbId": {
           "type": "string",
-          "description": "Borrowed from another play of the same artist and album, for the cover; only present when the play has no releaseMbId."
+          "description": "Borrowed from another play of the same artist and album, preferably with the same releaseDiscriminant, for the cover; only present when the play has no releaseMbId."
         },
         "recordingMbId": { "type": "string" },
         "isrc": { "type": "string" },

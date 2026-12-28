@@ -28,7 +28,7 @@ export interface Play {
   artistMbIds?: string[];
   releaseName?: string;
   releaseMbId?: string;
-  /** Borrowed from another play of the same artist and album, for the cover; only when releaseMbId is absent. */
+  /** Borrowed from another play of the same artist and album, preferably the same edition, for the cover; only when releaseMbId is absent. */
   coverMbId?: string;
   releaseDiscriminant?: string;
   recordingMbId?: string;
