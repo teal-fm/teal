@@ -1,7 +1,6 @@
 import {
   useEffect,
   useId,
-  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -23,11 +22,9 @@ import { useAuth } from "~/lib/auth";
 import type { ArchiveProgress } from "~/lib/exportPlays";
 import { displayName, plural, profilePath } from "~/lib/format";
 import { Avatar } from "./Avatar";
+import { dropdownItem, dropdownMenu, useDropdown } from "./Dropdown";
 
-const menu =
-  "absolute right-0 top-full z-30 mt-2 w-72 rounded-2xl border border-neutral-400/20 bg-white/95 p-2 text-left shadow-xl backdrop-blur-xl dark:bg-gray-900/95";
-const item =
-  "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm hover:bg-teal-500/10";
+const menu = `${dropdownMenu} w-72`;
 
 function progressLabel(progress: ArchiveProgress) {
   if ("bytes" in progress) {
@@ -113,33 +110,12 @@ export function Account({
     startExport,
     cancelExport,
   } = useAuth();
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
+  const { open, setOpen, root } = useDropdown();
 
   // A failed callback lands back here with an error, so show it.
   useEffect(() => {
     if (error && !signInBelow) setOpen(true);
   }, [error, signInBelow]);
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: Event) => {
-      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
-      if (
-        event instanceof PointerEvent &&
-        root.current?.contains(event.target as Node)
-      )
-        return;
-      setOpen(false);
-    };
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", close);
-
-    return () => {
-      document.removeEventListener("pointerdown", close);
-      document.removeEventListener("keydown", close);
-    };
-  }, [open]);
 
   if (auth.status === "loading" || auth.status === "unavailable") return null;
 
@@ -189,7 +165,7 @@ export function Account({
             to="/profile/$handle"
             params={{ handle: profilePath(profile, did) }}
             onClick={() => setOpen(false)}
-            className={item}
+            className={dropdownItem}
           >
             <UserRound aria-hidden className="size-4" />
             Your listens
@@ -198,16 +174,24 @@ export function Account({
             to="/profile/$handle/library"
             params={{ handle: profilePath(profile, did) }}
             onClick={() => setOpen(false)}
-            className={item}
+            className={dropdownItem}
           >
             <ChartNoAxesColumn aria-hidden className="size-4" />
             Library
           </Link>
-          <Link to="/add" onClick={() => setOpen(false)} className={item}>
+          <Link
+            to="/add"
+            onClick={() => setOpen(false)}
+            className={dropdownItem}
+          >
             <CirclePlus aria-hidden className="size-4" />
             Add listens
           </Link>
-          <Link to="/duplicates" onClick={() => setOpen(false)} className={item}>
+          <Link
+            to="/duplicates"
+            onClick={() => setOpen(false)}
+            className={dropdownItem}
+          >
             <CopyCheck aria-hidden className="size-4" />
             Find duplicates
           </Link>
@@ -232,7 +216,7 @@ export function Account({
             <button
               type="button"
               onClick={() => void startExport()}
-              className={item}
+              className={dropdownItem}
             >
               <Download aria-hidden className="size-4" />
               Download listens (ZIP)
@@ -260,7 +244,7 @@ export function Account({
               setOpen(false);
               void signOut();
             }}
-            className={item}
+            className={dropdownItem}
           >
             <LogOut aria-hidden className="size-4" />
             Sign out
