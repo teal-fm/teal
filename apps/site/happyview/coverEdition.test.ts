@@ -22,6 +22,7 @@ assert.ok(psql, "Set PSQL to a command that reaches a throwaway database.");
 const run = Date.now().toString(36);
 const did = `did:plc:${run}`;
 const artist = `Band ${run}`;
+const remixer = `Remixer ${run}`;
 const PLAIN = "mbid:00000000-0000-4000-8000-000000000001";
 const VINYL = "mbid:00000000-0000-4000-8000-000000000002";
 
@@ -45,6 +46,7 @@ async function page(params: Record<string, string>) {
 
 interface Listen {
   track: string;
+  artists?: string[];
   edition?: string;
   mbid?: string;
 }
@@ -53,11 +55,11 @@ interface Listen {
 async function borrowed(release: string, listens: Listen[]) {
   const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
   const now = Math.floor(Date.now() / 1000);
-  const statements = listens.flatMap(({ track, edition, mbid }, i) => {
+  const statements = listens.flatMap(({ track, artists = [artist], edition, mbid }, i) => {
     const rkey = `${release}-${i}`.replaceAll(" ", "");
     const record = JSON.stringify({
       trackName: track,
-      artists: [{ artistName: artist }],
+      artists: artists.map((artistName) => ({ artistName })),
       releaseName: release,
       releaseDiscriminant: edition,
       releaseMbId: mbid,
@@ -66,14 +68,16 @@ async function borrowed(release: string, listens: Listen[]) {
       `INSERT INTO happyview_records (uri, did, collection, rkey, record, cid, created_at)
        VALUES (${[`at://${did}/fm.teal.feed.play/${rkey}`, did, "fm.teal.feed.play", rkey, record, "cid", new Date().toISOString()].map(quote).join(", ")});`,
       `INSERT INTO teal_listens (did, rkey, stable, played_at, track, artist, release_name, release_mbid)
-       VALUES (${quote(did)}, ${quote(rkey)}, true, ${now - 60 - i}, ${quote(track)}, ${quote(artist)}, ${quote(release)}, ${mbid ? quote(mbid) : "NULL"});`,
+       VALUES (${quote(did)}, ${quote(rkey)}, true, ${now - 60 - i}, ${quote(track)}, ${quote(artists[0])}, ${quote(release)}, ${mbid ? quote(mbid) : "NULL"});`,
     ];
   });
   execFileSync(psql, [...psqlArgs, "-X", "-q", "-v", "ON_ERROR_STOP=1"], {
     input: `SET standard_conforming_strings = on;\n${statements.join("\n")}`,
   });
 
-  const { plays } = await page({ did, artist, release, limit: "100" });
+  // Everything of this account's, so remixes credited to someone else count too.
+  const { plays: all } = await page({ did, limit: "100" });
+  const plays = all.filter((play) => play.releaseName === release);
   assert.equal(plays.length, listens.length);
 
   return Object.fromEntries(plays.map((play) => [play.trackName, play.coverMbId]));
@@ -105,6 +109,28 @@ test("a play whose edition nobody linked borrows from the newest", async () => {
     { track: "Deluxe", edition: "Deluxe" },
   ]);
   assert.equal(covers.Deluxe, VINYL);
+});
+
+test("a remix borrows its edition from the other artists credited", async () => {
+  const remix = [remixer, "Nobody", artist];
+  const covers = await borrowed("Guests", [
+    { track: "Linked remix", artists: [remixer], edition: "Vinyl", mbid: VINYL },
+    { track: "Linked", mbid: PLAIN },
+    { track: "Remix", artists: remix },
+    { track: "Vinyl remix", artists: remix, edition: "Vinyl" },
+    { track: "Uncredited", artists: [remixer] },
+  ]);
+  assert.equal(covers.Remix, PLAIN);
+  assert.equal(covers["Vinyl remix"], VINYL);
+  assert.equal(covers.Uncredited, VINYL);
+});
+
+test("a name many albums share isn't borrowed from other artists", async () => {
+  const covers = await borrowed("Greatest Hits", [
+    { track: "Linked", mbid: PLAIN },
+    { track: "Duet", artists: [remixer, artist] },
+  ]);
+  assert.equal(covers.Duet, undefined);
 });
 
 test("an album nobody linked has nothing to borrow", async () => {
