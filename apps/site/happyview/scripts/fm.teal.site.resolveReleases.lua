@@ -21,7 +21,7 @@ local function look_up(ids)
     for _, credit in ipairs(release["artist-credit"] or {}) do
       artist = artist .. (str(credit.name) or "") .. (str(credit.joinphrase) or "")
     end
-    table.insert(found, { id = release.id, title = release.title, artist = artist })
+    table.insert(found, { id = release.id, title = release.title, artist = plain(artist) })
   end
   return found
 end

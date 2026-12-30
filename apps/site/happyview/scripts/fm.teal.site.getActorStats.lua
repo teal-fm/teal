@@ -128,7 +128,7 @@ function handle()
     local album_args, bind_album = new_params()
     local library, theirs = actor_plays(params, period, bind_album), ""
     if music then
-      local name = "lower(" .. bind_album(music.artist) .. ")"
+      local name = "lower(" .. bind_album(plain(music.artist)) .. ")"
       theirs = " HAVING lower(label) = " .. name .. " OR lower(label) <> 'various artists'"
         .. " AND bool_or(key = " .. name .. " AND NOT pooled)"
     end

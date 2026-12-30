@@ -103,7 +103,7 @@ end
 
 local function cache_key(period, limit, offset)
   local function part(value)
-    return string.lower(str(value) or "")
+    return string.lower(plain(str(value)) or "")
   end
   -- \31 (unit separator) can't appear in a name the way "|" or ":" can.
   return "music:" .. table.concat(

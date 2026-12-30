@@ -37,7 +37,7 @@ local function borrowed_cover()
   local credited = "json_array_elements(CASE json_typeof(" .. artists .. ") WHEN 'array' THEN "
     .. artists .. " ELSE '[]' END) WITH ORDINALITY AS a(credit, position)"
   return "COALESCE((" .. same_edition("p.artist") .. "), (SELECT s.release_mbid FROM " .. credited
-    .. " CROSS JOIN LATERAL (" .. same_edition("COALESCE(a.credit->>'artistName', a.credit->>'name')") .. ") s"
+    .. " CROSS JOIN LATERAL (" .. same_edition(plain_sql("COALESCE(a.credit->>'artistName', a.credit->>'name')")) .. ") s"
     .. " WHERE a.position BETWEEN 2 AND " .. COVER_ARTISTS
     .. " AND lower(p.release_name) NOT IN (" .. GENERIC_NAMES .. ")"
     .. " ORDER BY a.position LIMIT 1), (SELECT q.release_mbid" .. lenders("p.artist", 1) .. "))"

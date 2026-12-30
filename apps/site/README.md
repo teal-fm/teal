@@ -90,6 +90,8 @@ the PDS reads `/oauth-client-metadata.json`.
   `teal_listeners` maps integer keys to DIDs. The `teal_listens` view rebuilds
   each URI from the DID, collection and original record key. Music indexes
   store 32-bit name hashes and timestamps. Queries check the full names too.
+  Names are stored with plain punctuation (`plain` in `prelude.lua`), so rankings
+  show `Don't` even when most records say `Don’t`. Listens show their record's.
 - `scripts/fm.teal.site.*.lua`: the query and procedure handlers.
   Leaderboards are cached in `teal_site_cache` for 2 minutes to a day, depending
   on the period. A stale one is rebuilt by a HappyView job (`job.run:leaderboard`),
@@ -246,8 +248,9 @@ changes how it fills `teal_play_facts`, backfill again to rebuild existing rows.
   HappyView, see `happyview/library.test.ts`.
 - `/artist/$artist`, `/track/$artist/$track`, `/album/$artist/$album`: who
   listens to it most, its top tracks and albums, and its latest listens. Music
-  is found by name, in any case, and a play counts towards its first artist
-  only. Names outside libraries link here.
+  is found by name, in any case and with typographic or plain punctuation
+  (`Don’t` or `Don't`), and a play counts towards its first artist only. Names
+  outside libraries link here.
   Albums are the exception. Plays don't say who an album is by, so
   `album_rows` in `prelude.lua` works it out from guest credits, MusicBrainz,
   and how many artists share the album. A compilation is one album by Various

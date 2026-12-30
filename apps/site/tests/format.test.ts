@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { avatarUrl, listenedTo, ticksFor } from "../src/lib/format.ts";
+import { avatarUrl, listenedTo, sameName, ticksFor } from "../src/lib/format.ts";
 
 const spaces = (text: string) => text.replaceAll("\u00a0", " ");
+
+test("sameName ignores case and typographic punctuation", () => {
+  assert.ok(sameName("Guns N’ Roses", "guns n' roses"));
+  assert.ok(sameName("“a‐ha”…", '"A-ha"...'));
+  assert.ok(!sameName("Dont", "Don't"));
+});
 
 test("listenedTo counts what was heard", () => {
   assert.equal(

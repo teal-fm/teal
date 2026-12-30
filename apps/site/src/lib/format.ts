@@ -8,6 +8,19 @@ export function plural(n: number, one: string, many = `${one}s`) {
   return `${count(n)} ${n === 1 ? one : many}`;
 }
 
+/** Whether two names differ only in case or in typographic punctuation, as HappyView matches them. */
+export function sameName(a: string, b: string) {
+  const plain = (name: string) =>
+    name
+      .replace(/[‘’]/g, "'")
+      .replace(/[“”]/g, '"')
+      .replace(/[\u2010\u2011]/g, "-")
+      .replaceAll("…", "...")
+      .toLowerCase();
+
+  return plain(a) === plain(b);
+}
+
 /**
  * "1,204 listens to 88 artists, 120 albums and 431 tracks", or just the
  * listens when the rest isn't known. Lines never break inside a count.

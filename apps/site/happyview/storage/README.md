@@ -45,6 +45,19 @@ The same statement removes a working index, with no other change needed:
 DROP INDEX CONCURRENTLY IF EXISTS teal_facts_cover;
 ```
 
+## Plain punctuation on an existing site
+
+The scripts store and look up names with plain quotes, hyphens and ellipses, so
+"Don’t" and "Don't" are one album. Rows from before that need rewriting. Run
+this straight **after** deploying the scripts. Until it finishes, older listens
+with typographic names are missing from their artist, album and track pages.
+
+```sh
+psql -X -f plain-names.sql
+```
+
+It commits after each listener, and can be stopped and run again.
+
 ## Upgrade an existing site
 
 Run the SQL files below with `psql -X -v ON_ERROR_STOP=1 -f <file>` from this
