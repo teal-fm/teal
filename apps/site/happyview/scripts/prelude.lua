@@ -124,6 +124,31 @@ local function str(value)
   return nil
 end
 
+-- Clients spell the same name with typographic or typewriter punctuation:
+-- "Don’t" and "Don't". teal_play_facts holds the plain spelling, so anything
+-- compared with its names has to be plain too. Records keep their own.
+-- storage/plain-names.sql repeats this list for rows from before it.
+local PLAIN = {
+  { "‘", "'" }, { "’", "'" }, { "“", '"' }, { "”", '"' },
+  { "‐", "-" }, { "‑", "-" }, { "…", "..." }, -- U+2010 and U+2011 hyphens
+}
+
+local function plain(name)
+  if not name then return nil end
+  for _, pair in ipairs(PLAIN) do
+    name = string.gsub(name, pair[1], pair[2])
+  end
+  return name
+end
+
+-- The same as SQL, for a name out of a record.
+local function plain_sql(value)
+  for _, pair in ipairs(PLAIN) do
+    value = "replace(" .. value .. ", '" .. pair[1] .. "', '" .. string.gsub(pair[2], "'", "''") .. "')"
+  end
+  return value
+end
+
 -- The compact indexes use 32-bit hashes. Always recheck the original
 -- case-insensitive predicate so collisions can never mix different names.
 local function same_name(column, value)
@@ -268,6 +293,7 @@ local albums = {}
 -- plays: across every listener, one name can be many albums. A
 -- compilation only one listener's plays add up to gets everyone it could mean.
 local function album_of(artist, release)
+  artist, release = plain(artist), plain(release)
   local key = "music:album:" .. string.lower(artist) .. "\31" .. string.lower(release)
   if albums[key] then return albums[key] end
 
@@ -322,9 +348,9 @@ end
 -- A play counts towards its first artist only, as on the leaderboards, except
 -- on an album, which has every play of it whoever the track is by.
 local function music_filter(query, bind)
-  local artist = str(query.artist)
+  local artist = plain(str(query.artist))
   if not artist then return "" end
-  local track, release = str(query.track), str(query.release)
+  local track, release = plain(str(query.track)), plain(str(query.release))
   if release and not track then
     local album = album_of(artist, release)
     if album and album.members then
@@ -490,8 +516,8 @@ local function index_play(uri, did, rkey, collection, record)
       )
       UPDATE teal_user_stats SET plays = plays WHERE did = $1 AND (SELECT changed FROM put)
     ]], {
-      did, rkey, uri, collection == "fm.teal.feed.play" and 1 or 0, played, play.trackName,
-      play.artists[1] or "", play.releaseName or "", play.releaseMbId or "",
+      did, rkey, uri, collection == "fm.teal.feed.play" and 1 or 0, played, plain(play.trackName),
+      plain(play.artists[1]) or "", plain(play.releaseName) or "", play.releaseMbId or "",
     })
   end)
 end
@@ -615,11 +641,11 @@ local function library_filter(query, period, bind)
   if music.release and not music.track then
     local function credit(scope, window)
       local args, own = new_params()
-      local plays = actor_plays(scope, window, own) .. " AND " .. same_name("p.release_name", own(music.release))
+      local plays = actor_plays(scope, window, own) .. " AND " .. same_name("p.release_name", own(plain(music.release)))
       return db.raw(album_rows(plays, true) .. [[
         SELECT json_agg(key)::text AS members, bool_and(key <> lower(label))::integer AS credit_only,
           (array_agg(label ORDER BY plays DESC, label))[1] AS artist
-        FROM credited WHERE lower(label) = lower(]] .. own(music.artist) .. ")", args)[1]
+        FROM credited WHERE lower(label) = lower(]] .. own(plain(music.artist)) .. ")", args)[1]
     end
     local album = credit(query, period)
     -- A narrower range may have only one contributor to a compilation.
@@ -628,7 +654,7 @@ local function library_filter(query, period, bind)
       album = credit({ did = query.did }, "all")
     end
     if album and str(album.members) then
-      return " AND " .. same_name("p.release_name", bind(music.release))
+      return " AND " .. same_name("p.release_name", bind(plain(music.release)))
         .. " AND lower(p.artist) IN (SELECT json_array_elements_text(" .. bind(album.members) .. "::json))",
         { artist = album.artist, creditOnly = tonumber(album.credit_only) == 1 or nil }
     end

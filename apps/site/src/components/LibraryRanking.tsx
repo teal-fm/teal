@@ -6,7 +6,7 @@ import {
   type LibraryQuery,
   type Ranking,
 } from "~/lib/api";
-import { count, plural } from "~/lib/format";
+import { count, plural, sameName } from "~/lib/format";
 import type { LibrarySearch } from "~/lib/library";
 import type {
   ActorStats,
@@ -65,7 +65,7 @@ function Name({
             : link(item.releaseName, { release: item.releaseName })}
         </span>
         {/* The page's own artist needn't be on every row. */}
-        {artist && artist.toLowerCase() !== music?.artist.toLowerCase() && (
+        {artist && (!music || !sameName(artist, music.artist)) && (
           <span className="block truncate text-sm text-neutral-600 dark:text-teal-100/60">
             {"creditOnly" in item && item.creditOnly
               ? artist
