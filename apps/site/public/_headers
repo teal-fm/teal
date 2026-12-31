@@ -1,3 +1,0 @@
-# Files in /assets are named by a hash of their content, so a name never changes meaning.
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable

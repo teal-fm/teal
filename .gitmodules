@@ -1,3 +1,0 @@
-[submodule "vendor/atproto"]
-	path = vendor/atproto
-	url = https://github.com/bluesky-social/atproto.git
