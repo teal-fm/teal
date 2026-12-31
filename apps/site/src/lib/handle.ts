@@ -10,6 +10,21 @@ export class HandleNotFoundError extends Error {
 
 type Resolve = (handle: string) => Promise<string | null>;
 
+interface Resolvers {
+  handleResolver: { resolve: Resolve };
+  didResolver: {
+    resolve: (
+      did: `did:plc:${string}` | `did:web:${string}`,
+      options?: { signal?: AbortSignal },
+    ) => Promise<{ alsoKnownAs?: string[] }>;
+  };
+}
+
+type AccountDid = Parameters<Resolvers["didResolver"]["resolve"]>[0];
+
+const isAccountDid = (did: unknown): did is AccountDid =>
+  typeof did === "string" && ACCOUNT_DID.test(did);
+
 /** Null when the service says the handle doesn't exist; throws when it can't tell. */
 async function askService(service: string, handle: string) {
   const url = new URL("/xrpc/com.atproto.identity.resolveHandle", service);
@@ -20,7 +35,7 @@ async function askService(service: string, handle: string) {
   if (response.status === 400 || response.status === 404) return null;
   if (!response.ok) throw new Error(`${url.host}: ${response.status}`);
   const { did } = (await response.json()) as { did?: unknown };
-  if (typeof did !== "string" || !ACCOUNT_DID.test(did))
+  if (!isAccountDid(did))
     throw new Error(`${url.host}: no DID in the response`);
 
   return did;
@@ -42,11 +57,13 @@ async function inBrowser(resolve: Resolve, handle: string) {
 /**
  * Has the OAuth client ask HappyView, then Slingshot, for handles the browser
  * can't resolve. Some hosts serve /.well-known/atproto-did without letting
- * other sites read it, so those handles only resolve from a server.
+ * other sites read it, so those handles only resolve from a server. A service's
+ * answer only counts if the account's DID document claims the handle too.
  */
-export function withHandleFallback<
-  T extends { handleResolver: { resolve: Resolve } },
->(client: T, instanceUrl: string): T {
+export function withHandleFallback<T extends Resolvers>(
+  client: T,
+  instanceUrl: string,
+): T {
   const browser = client.handleResolver;
 
   const resolve: Resolve = async (handle) => {
@@ -58,7 +75,14 @@ export function withHandleFallback<
     for (const service of [instanceUrl, SLINGSHOT]) {
       try {
         const did = await askService(service, handle);
-        if (did) return did;
+        if (did) {
+          const { alsoKnownAs } = await client.didResolver.resolve(did, {
+            signal: AbortSignal.timeout(TIMEOUT_MS),
+          });
+          const claim = `at://${handle.toLowerCase()}`;
+          if (alsoKnownAs?.some((name) => name.toLowerCase() === claim))
+            return did;
+        }
         notFound = true;
       } catch (cause) {
         failure = cause;

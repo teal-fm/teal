@@ -25,9 +25,13 @@ function services(...answers: (Response | Error)[]) {
 const lookup = (
   resolve: (handle: string) => Promise<string | null>,
   handle = "alice.test",
+  alsoKnownAs: string[] | undefined = ["at://alice.test"],
 ) =>
   withHandleFallback(
-    { handleResolver: { resolve } },
+    {
+      handleResolver: { resolve },
+      didResolver: { resolve: async () => ({ alsoKnownAs }) },
+    },
     HAPPYVIEW,
   ).handleResolver.resolve(handle);
 
@@ -81,6 +85,26 @@ test("reports a missing handle even though Slingshot answers those with a 500", 
   await assert.rejects(lookup(blocked, "not a handle"), HandleNotFoundError);
 });
 
+test("matches handles in any case", async () => {
+  services(Response.json({ did: DID }));
+  assert.equal(await lookup(blocked, "Alice.Test"), DID);
+});
+
+test("ignores an account that doesn't claim the handle", async () => {
+  for (const names of [[], ["at://mallory.test"], ["https://alice.test"]]) {
+    const hosts = services(
+      Response.json({ did: DID }),
+      Response.json({ did: DID }),
+    );
+    await assert.rejects(
+      lookup(blocked, "alice.test", names),
+      HandleNotFoundError,
+    );
+    assert.equal(hosts.length, 2);
+    mock.restoreAll();
+  }
+});
+
 test("doesn't call a handle missing when no service could answer", async () => {
   services(
     new Response("bad gateway", { status: 502 }),
@@ -101,6 +125,7 @@ test("the OAuth client signs in through the fallback, looking up once", async ()
         JSON.stringify({
           "@context": ["https://www.w3.org/ns/did/v1"],
           id: DID,
+          alsoKnownAs: ["at://alice.test"],
           service: [
             {
               id: "#atproto_pds",
