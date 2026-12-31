@@ -1,7 +1,7 @@
-# Tracks, albums and single listens multiply into far more pages than are worth
-# crawling, and every one is a fresh database query. Artists, profiles and the
-# home page stay open.
+# Each listener's library adds a page per artist, album and track, each with
+# a fresh database query. Profiles and public artist pages stay open.
 User-agent: *
+Disallow: /profile/*/library
 Disallow: /track/
 Disallow: /album/
 Disallow: /listen/
