@@ -20,6 +20,7 @@ import {
   type ArchiveProgress,
   type ExportPage,
 } from "./exportPlays";
+import { loginIdentifier } from "./handle";
 import { isLoopback, oauthClient, SCOPES } from "./oauth";
 import type { Profile } from "./types";
 
@@ -76,6 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [exportProgress, setExportProgress] = useState<ExportProgress>();
   const exporting = useRef<AbortController | undefined>(undefined);
   const client = useRef<HappyViewBrowserClient | undefined>(undefined);
+  const instanceUrl = useRef("");
   const session = useRef<HappyViewSession | undefined>(undefined);
 
   const signedIn = (next: HappyViewSession) => {
@@ -104,15 +106,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
       return;
     }
-    if (!client.current) {
+    const browserClient = client.current;
+    if (!browserClient) {
       setError("Sign-in isn't available right now.");
       return;
     }
     try {
-      await client.current.signIn(identifier, { state: returnTo });
+      const login = await loginIdentifier(
+        identifier,
+        (name) => browserClient.handleResolver.resolve(name),
+        instanceUrl.current,
+      );
+      if (!login) {
+        setError(
+          `Couldn't find ${identifier}. Check the handle and try again.`,
+        );
+        return;
+      }
+      await browserClient.signIn(login, { state: returnTo });
     } catch (cause) {
       console.error("sign-in", cause);
-      setError(`Couldn't find ${identifier}. Check the handle and try again.`);
+      setError("Couldn't start sign-in. Try again in a minute.");
     }
   };
 
@@ -209,6 +223,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         "@happyview/oauth-client-browser"
       );
       if (cancelled) return;
+      instanceUrl.current = config.instanceUrl;
       client.current = new HappyViewBrowserClient({
         ...config,
         ...oauthClient(location),
