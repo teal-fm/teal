@@ -32,7 +32,14 @@ async function askService(service: string, handle: string) {
   const response = await fetch(url, {
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (response.status === 400 || response.status === 404) return null;
+  if (response.status === 400 || response.status === 404) {
+    // A proxy's own error page says nothing about the handle.
+    const body = (await response.json().catch(() => null)) as {
+      error?: unknown;
+    } | null;
+    if (body?.error === "InvalidRequest" || body?.error === "HandleNotFound")
+      return null;
+  }
   if (!response.ok) throw new Error(`${url.host}: ${response.status}`);
   const { did } = (await response.json()) as { did?: unknown };
   if (!isAccountDid(did))

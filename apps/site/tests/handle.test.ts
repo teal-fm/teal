@@ -105,6 +105,18 @@ test("ignores an account that doesn't claim the handle", async () => {
   }
 });
 
+test("doesn't call a handle missing because of a proxy's 404 page", async () => {
+  for (const page of [
+    new Response("<h1>Not Found</h1>", { status: 404 }),
+    Response.json({ message: "Application not found" }, { status: 404 }),
+    Response.json(null, { status: 404 }),
+  ]) {
+    services(page, Response.json({ error: "Failed" }, { status: 500 }));
+    await assert.rejects(lookup(blocked), /slingshot.microcosm.blue: 500/);
+    mock.restoreAll();
+  }
+});
+
 test("doesn't call a handle missing when no service could answer", async () => {
   services(
     new Response("bad gateway", { status: 502 }),
