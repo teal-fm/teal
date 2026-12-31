@@ -20,7 +20,7 @@ import {
   type ArchiveProgress,
   type ExportPage,
 } from "./exportPlays";
-import { loginIdentifier } from "./handle";
+import { HandleNotFoundError, withHandleFallback } from "./handle";
 import { isLoopback, oauthClient, SCOPES } from "./oauth";
 import type { Profile } from "./types";
 
@@ -77,7 +77,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [exportProgress, setExportProgress] = useState<ExportProgress>();
   const exporting = useRef<AbortController | undefined>(undefined);
   const client = useRef<HappyViewBrowserClient | undefined>(undefined);
-  const instanceUrl = useRef("");
   const session = useRef<HappyViewSession | undefined>(undefined);
 
   const signedIn = (next: HappyViewSession) => {
@@ -106,27 +105,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
       return;
     }
-    const browserClient = client.current;
-    if (!browserClient) {
+    if (!client.current) {
       setError("Sign-in isn't available right now.");
       return;
     }
     try {
-      const login = await loginIdentifier(
-        identifier,
-        (name) => browserClient.handleResolver.resolve(name),
-        instanceUrl.current,
-      );
-      if (!login) {
-        setError(
-          `Couldn't find ${identifier}. Check the handle and try again.`,
-        );
-        return;
-      }
-      await browserClient.signIn(login, { state: returnTo });
+      await client.current.signIn(identifier, { state: returnTo });
     } catch (cause) {
       console.error("sign-in", cause);
-      setError("Couldn't start sign-in. Try again in a minute.");
+      setError(
+        cause instanceof HandleNotFoundError
+          ? `Couldn't find ${identifier}. Check the handle and try again.`
+          : "Couldn't start sign-in. Try again in a minute.",
+      );
     }
   };
 
@@ -223,12 +214,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         "@happyview/oauth-client-browser"
       );
       if (cancelled) return;
-      instanceUrl.current = config.instanceUrl;
-      client.current = new HappyViewBrowserClient({
-        ...config,
-        ...oauthClient(location),
-        scopes: SCOPES,
-      });
+      client.current = withHandleFallback(
+        new HappyViewBrowserClient({
+          ...config,
+          ...oauthClient(location),
+          scopes: SCOPES,
+        }),
+        config.instanceUrl,
+      );
 
       const callback = callbackSearch();
       try {

@@ -1,51 +1,71 @@
 const SLINGSHOT = "https://slingshot.microcosm.blue";
-const TIMEOUT_MS = 8_000;
+const TIMEOUT_MS = 5_000;
 
-/** Undefined when the service says the handle doesn't exist; throws when it can't tell. */
-async function askService(
-  service: string,
-  handle: string,
-): Promise<string | undefined> {
+/** The DID methods atproto accounts use. */
+const ACCOUNT_DID = /^did:(?:plc:[a-z2-7]{24}|web:[a-zA-Z0-9.%-]+)$/;
+
+export class HandleNotFoundError extends Error {
+  override name = "HandleNotFoundError";
+}
+
+type Resolve = (handle: string) => Promise<string | null>;
+
+/** Null when the service says the handle doesn't exist; throws when it can't tell. */
+async function askService(service: string, handle: string) {
   const url = new URL("/xrpc/com.atproto.identity.resolveHandle", service);
   url.searchParams.set("handle", handle);
   const response = await fetch(url, {
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (response.status === 400 || response.status === 404) return undefined;
+  if (response.status === 400 || response.status === 404) return null;
   if (!response.ok) throw new Error(`${url.host}: ${response.status}`);
   const { did } = (await response.json()) as { did?: unknown };
-  if (typeof did !== "string" || !did.startsWith("did:"))
+  if (typeof did !== "string" || !ACCOUNT_DID.test(did))
     throw new Error(`${url.host}: no DID in the response`);
 
   return did;
 }
 
-/**
- * What to sign in with for a handle: the handle itself when the browser can
- * resolve it, or else its DID from HappyView or Slingshot. Some hosts serve
- * /.well-known/atproto-did without letting other sites read it, so those
- * handles only resolve from a server. Undefined when the handle doesn't exist.
- */
-export async function loginIdentifier(
-  identifier: string,
-  resolveInBrowser: (handle: string) => Promise<string | null>,
-  instanceUrl: string,
-): Promise<string | undefined> {
-  if (identifier.startsWith("did:")) return identifier;
-  if (await resolveInBrowser(identifier).catch(() => null)) return identifier;
-
-  let notFound = false;
-  let failure: unknown;
-  for (const service of [instanceUrl, SLINGSHOT]) {
-    try {
-      const did = await askService(service, identifier);
-      if (did) return did;
-      notFound = true;
-    } catch (cause) {
-      failure = cause;
-    }
+/** The browser's own lookup, or null if it fails or stalls: its DNS request can't be aborted. */
+async function inBrowser(resolve: Resolve, handle: string) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((done) => {
+    timer = setTimeout(() => done(null), TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([resolve(handle).catch(() => null), timeout]);
+  } finally {
+    clearTimeout(timer);
   }
-  if (!notFound) throw failure;
+}
 
-  return undefined;
+/**
+ * Has the OAuth client ask HappyView, then Slingshot, for handles the browser
+ * can't resolve. Some hosts serve /.well-known/atproto-did without letting
+ * other sites read it, so those handles only resolve from a server.
+ */
+export function withHandleFallback<
+  T extends { handleResolver: { resolve: Resolve } },
+>(client: T, instanceUrl: string): T {
+  const browser = client.handleResolver;
+
+  const resolve: Resolve = async (handle) => {
+    const local = await inBrowser((name) => browser.resolve(name), handle);
+    if (local) return local;
+
+    let notFound = false;
+    let failure: unknown;
+    for (const service of [instanceUrl, SLINGSHOT]) {
+      try {
+        const did = await askService(service, handle);
+        if (did) return did;
+        notFound = true;
+      } catch (cause) {
+        failure = cause;
+      }
+    }
+    throw notFound ? new HandleNotFoundError(handle) : failure;
+  };
+
+  return Object.assign(client, { handleResolver: { resolve } });
 }
