@@ -20,6 +20,7 @@ import {
   type ArchiveProgress,
   type ExportPage,
 } from "./exportPlays";
+import { HandleNotFoundError, withHandleFallback } from "./handle";
 import { isLoopback, oauthClient, SCOPES } from "./oauth";
 import type { Profile } from "./types";
 
@@ -112,7 +113,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await client.current.signIn(identifier, { state: returnTo });
     } catch (cause) {
       console.error("sign-in", cause);
-      setError(`Couldn't find ${identifier}. Check the handle and try again.`);
+      setError(
+        cause instanceof HandleNotFoundError
+          ? `Couldn't find ${identifier}. Check the handle and try again.`
+          : "Couldn't start sign-in. Try again in a minute.",
+      );
     }
   };
 
@@ -209,11 +214,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         "@happyview/oauth-client-browser"
       );
       if (cancelled) return;
-      client.current = new HappyViewBrowserClient({
-        ...config,
-        ...oauthClient(location),
-        scopes: SCOPES,
-      });
+      client.current = withHandleFallback(
+        new HappyViewBrowserClient({
+          ...config,
+          ...oauthClient(location),
+          scopes: SCOPES,
+        }),
+        config.instanceUrl,
+      );
 
       const callback = callbackSearch();
       try {
